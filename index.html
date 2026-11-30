@@ -1,0 +1,1224 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Control de Arepas</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Aplicación interactiva de control de calidad de una arepería: experimentos binomial, normal y muestral con datos editables y carga de Excel.">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%231f6b48'/%3E%3Ccircle cx='32' cy='32' r='20' fill='%23e2a72e' stroke='%23fff' stroke-width='3'/%3E%3Cpath d='M22 26h20M20 33h24M23 40h18' stroke='%237a4a12' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<meta name="theme-color" content="#1f6b48">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+/* Concepto: planta de producción. Verde budare = el modelo y los controles; maíz = la arepa; rojo = defecto / lo que se pregunta. */
+:root {
+  --bg: #f3f6f0; --surface: #ffffff; --surface-2: #e6ece3; --ink: #17251d; --muted: #56655b; --line: #cdd8cc;
+  --pri: #1f6b48; --pri-soft: #d8ede0; --hot: #c0392b; --hot-soft: #f9dfda; --corn: #e2a72e; --corn-dk: #8a5a12; --corn-soft: #fbefd2;
+  --on: #ffffff; --bar: #a9bfae;
+  --f-display: 'Bricolage Grotesque', 'Segoe UI', system-ui, sans-serif;
+  --f-body: 'Inter', 'Segoe UI', system-ui, sans-serif;
+  --f-mono: 'JetBrains Mono', ui-monospace, Consolas, monospace;
+  --r: 12px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --bg: #0e1611; --surface: #152019; --surface-2: #1d2b22; --ink: #e2ebe4; --muted: #9db0a3; --line: #2b3c31;
+    --pri: #5cc792; --pri-soft: #1a3a28; --hot: #ff7b67; --hot-soft: #3d211b; --corn: #f0bd4f; --corn-dk: #f6d58e; --corn-soft: #3a3019; --on: #0b130e; --bar: #3b5544; color-scheme: dark; }
+}
+:root[data-theme="dark"] { --bg: #0e1611; --surface: #152019; --surface-2: #1d2b22; --ink: #e2ebe4; --muted: #9db0a3; --line: #2b3c31;
+  --pri: #5cc792; --pri-soft: #1a3a28; --hot: #ff7b67; --hot-soft: #3d211b; --corn: #f0bd4f; --corn-dk: #f6d58e; --corn-soft: #3a3019; --on: #0b130e; --bar: #3b5544; color-scheme: dark; }
+:root[data-theme="light"] { color-scheme: light; }
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.55 var(--f-body); }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--surface); }
+h1, h2, h3, h4 { font-family: var(--f-display); line-height: 1.12; margin: 0; text-wrap: balance; }
+p { margin: 0; }
+a { color: var(--pri); }
+button, input, select { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--hot); outline-offset: 2px; }
+.num { font-variant-numeric: tabular-nums; }
+
+/* Cabecera */
+.top { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20; background: var(--surface); border-bottom: 1px solid var(--line); }
+.top-in { max-width: 1200px; margin: 0 auto; display: flex; align-items: center; gap: 18px; padding-block: 10px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--ink); flex: none; }
+.brand b { font-family: var(--f-display); font-size: 18px; font-weight: 800; display: block; line-height: 1.05; }
+.brand small { display: block; font-size: 11.5px; color: var(--muted); }
+.tabs { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; flex: 1; min-width: 0; }
+.tabs::-webkit-scrollbar { display: none; }
+.tabs a { position: relative; flex: none; padding: 9px 12px 11px; text-decoration: none; color: var(--muted); font-weight: 500; font-size: 14px; border-radius: 8px; white-space: nowrap; }
+.tabs a:hover { color: var(--ink); background: var(--surface-2); }
+.tabs a[aria-current="page"] { color: var(--ink); }
+.tabs a[aria-current="page"]::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: 3px; height: 3px; border-radius: 3px; background: var(--corn); }
+.icon-btn { flex: none; width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); display: grid; place-items: center; cursor: pointer; }
+@media (max-width: 760px) { .top-in { flex-wrap: wrap; gap: 6px 10px; } .brand small { display: none; } .tabs { order: 3; flex-basis: 100%; margin-inline: -6px; } .icon-btn { margin-left: auto; } }
+.logo .grill { stroke: var(--corn-dk); }
+@media (prefers-reduced-motion: no-preference) {
+  .logo .ar { transform-box: fill-box; transform-origin: center; animation: flip 1.1s 0.2s ease-in-out both; }
+  .logo .grill { stroke-dasharray: 1; animation: grill 0.5s ease-out both; }
+  .logo .grill:nth-of-type(1) { animation-delay: 1.2s; } .logo .grill:nth-of-type(2) { animation-delay: 1.35s; } .logo .grill:nth-of-type(3) { animation-delay: 1.5s; }
+  @keyframes flip { 0% { transform: scale(0) rotate(-90deg); } 60% { transform: scale(1.15) rotate(10deg); } 100% { transform: none; } }
+  @keyframes grill { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+}
+
+/* Estructura */
+main { max-width: 1200px; margin: 0 auto; padding-block: 26px 56px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.view { display: grid; gap: 20px; }
+.sec-head { display: grid; gap: 8px; max-width: 780px; }
+.kicker { font-family: var(--f-mono); font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--hot); font-weight: 600; }
+.sec-head h2 { font-size: clamp(28px, 4vw, 42px); font-weight: 800; }
+.lead { color: var(--muted); font-size: 16px; max-width: 70ch; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 20px; display: grid; gap: 14px; align-content: start; min-width: 0; }
+.panel > h3 { font-size: 20px; }
+.sub { color: var(--muted); font-size: 14px; max-width: 72ch; }
+.split { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 18px; align-items: start; }
+.split.wide { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+@media (max-width: 900px) { .split, .split.wide { grid-template-columns: minmax(0, 1fr); } }
+.stack { display: grid; gap: 14px; min-width: 0; }
+
+/* Tarjeta de experimento */
+.exp { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
+.exp div { background: var(--surface); padding: 14px 16px; display: grid; gap: 4px; align-content: start; }
+.exp div:first-child { background: var(--corn-soft); }
+.exp span { font: 600 11.5px var(--f-mono); text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+.exp b { font-family: var(--f-display); font-size: 17px; font-weight: 600; line-height: 1.25; }
+.exp small { font-size: 13px; color: var(--muted); }
+@media (max-width: 900px) { .exp { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Controles */
+.field { display: grid; gap: 6px; }
+.field > label, .flabel { font-size: 13px; font-weight: 600; color: var(--muted); }
+.row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.row > .field { flex: 1 1 110px; }
+select, input[type="number"], input[type="text"] { width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); font-variant-numeric: tabular-nums; }
+input[type="range"] { width: 100%; accent-color: var(--pri); }
+.seg { display: flex; flex-wrap: wrap; gap: 6px; }
+.seg button, .chip { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 6px 12px; cursor: pointer; font-size: 13.5px; }
+.seg button[aria-pressed="true"] { background: var(--pri); border-color: var(--pri); color: var(--on); }
+.presets { display: grid; gap: 6px; }
+.presets button { text-align: left; border: 1px dashed var(--line); background: transparent; border-radius: 8px; padding: 8px 10px; cursor: pointer; font-size: 13.5px; line-height: 1.35; }
+.presets button:hover { border-style: solid; border-color: var(--pri); background: var(--pri-soft); }
+.btn { border: 1px solid var(--pri); background: var(--pri); color: var(--on); border-radius: 8px; padding: 9px 14px; cursor: pointer; font-weight: 600; font-size: 14px; display: inline-flex; align-items: center; gap: 6px; }
+.btn.ghost { background: transparent; color: var(--pri); }
+.btn.warn { background: transparent; color: var(--hot); border-color: var(--hot); }
+.btn:hover { filter: brightness(1.08); }
+.btn:disabled { opacity: 0.5; cursor: default; filter: none; }
+.link { border: 0; background: none; padding: 0; color: var(--pri); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; font-size: 13px; }
+.check { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; }
+.check input { margin-top: 3px; accent-color: var(--pri); }
+
+/* Resultados */
+.params { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin: 0; }
+.params div { background: var(--surface); padding: 8px 10px; }
+.params dt { font-size: 12px; color: var(--muted); }
+.params dd { margin: 0; font-family: var(--f-mono); font-size: 14px; font-variant-numeric: tabular-nums; }
+.result { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 14px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.result .not { font-family: var(--f-mono); font-size: 15px; color: var(--muted); }
+.result strong { font-family: var(--f-display); font-weight: 800; font-size: clamp(32px, 4.8vw, 46px); line-height: 1; color: var(--hot); font-variant-numeric: tabular-nums; }
+.result .pct { font-family: var(--f-mono); font-size: 15px; }
+.compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.compare div { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; display: grid; gap: 2px; }
+.compare span { font-size: 12.5px; color: var(--muted); font-weight: 600; }
+.compare b { font-family: var(--f-mono); font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.compare small { font-size: 12.5px; color: var(--muted); }
+.note { background: var(--pri-soft); border-radius: 8px; padding: 10px 12px; font-size: 14px; }
+.note.warn { background: var(--hot-soft); }
+.interp { border-left: 3px solid var(--hot); padding-left: 12px; font-size: 15px; }
+.pict { display: flex; gap: 14px 18px; align-items: center; flex-wrap: wrap; background: var(--surface-2); border-radius: 8px; padding: 12px 14px; }
+.icons { display: grid; grid-template-columns: repeat(20, 10px); gap: 3px; flex: none; }
+.icons i { width: 10px; height: 10px; border-radius: 50%; background: var(--surface); border: 1px solid var(--line); }
+.icons i.on { background: var(--hot); border-color: var(--hot); }
+.pict .plain { flex: 1 1 220px; min-width: 0; font-size: 15.5px; }
+.pict .plain b { color: var(--hot); }
+
+/* Pasos */
+.stepbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.steps li { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 10px; }
+.steps li.off { display: none; }
+.steps .sn { width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--pri); color: var(--pri); display: grid; place-items: center; font: 600 12.5px var(--f-mono); }
+.steps .st { font-weight: 600; font-size: 14.5px; margin-bottom: 3px; }
+.fm { font-family: var(--f-mono); font-size: 13.5px; overflow-wrap: anywhere; line-height: 1.7; }
+.fm b { color: var(--hot); font-weight: 600; }
+
+/* Gráficas */
+.chart { width: 100%; height: auto; display: block; overflow: visible; }
+.chart text { fill: var(--muted); font: 12px var(--f-mono); }
+.chart .axis { stroke: var(--muted); stroke-width: 1; }
+.chart .grid { stroke: var(--line); stroke-width: 1; }
+.chart .curve { fill: none; stroke: var(--pri); stroke-width: 2.5; }
+.chart .curve2 { fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 4 4; }
+.chart .shade { fill: var(--hot); fill-opacity: 0.3; }
+.chart .mark { stroke: var(--hot); stroke-width: 1.5; stroke-dasharray: 3 3; }
+.chart text.mark-l { fill: var(--hot); font-weight: 600; }
+.chart .bar { fill: var(--bar); }
+.chart .bar-on { fill: var(--hot); }
+.chart .bar-t { fill: var(--corn); }
+.chart text.val { fill: var(--ink); font-size: 11px; }
+.chart text.z { fill: var(--pri); }
+.chart .dot { fill: var(--surface); stroke: var(--ink); stroke-width: 2; }
+.chart .vline { stroke: var(--ink); stroke-width: 2; }
+.chart .handle { fill: var(--hot); stroke: var(--surface); stroke-width: 3; }
+.chart rect.hit { cursor: pointer; }
+.chart .zone { fill: var(--pri); fill-opacity: 0.08; }
+#nChart, #cChart { cursor: ew-resize; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--muted); }
+.legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; margin-right: 6px; }
+.legend i.ho { background: var(--hot); } .legend i.ba { background: var(--bar); } .legend i.co { background: var(--corn); }
+.legend i.ln { height: 3px; border-radius: 2px; background: var(--pri); vertical-align: 3px; }
+.legend i.dt { border-radius: 50%; border: 2px solid var(--ink); background: var(--surface); }
+.legend i.dash { height: 0; border-top: 2px dashed var(--muted); border-radius: 0; vertical-align: 3px; }
+.hint { font-size: 13px; color: var(--pri); font-weight: 500; }
+
+/* Experimentos animados */
+.belt .belt-band { fill: var(--surface-2); stroke: var(--line); }
+.belt .roller { fill: var(--surface); stroke: var(--muted); stroke-width: 1.5; }
+.belt .ar-body { fill: var(--corn); stroke: var(--corn-dk); stroke-width: 1.5; }
+.belt .ar-grill { stroke: var(--corn-dk); stroke-width: 2; stroke-linecap: round; }
+.belt .bad .ar-body { fill: var(--hot-soft); stroke: var(--hot); stroke-width: 2.5; }
+.belt .bad .ar-x { stroke: var(--hot); stroke-width: 3; stroke-linecap: round; }
+.belt text { font: 10px var(--f-mono); fill: var(--muted); }
+.belt .bad text { fill: var(--hot); font-weight: 600; }
+@media (prefers-reduced-motion: no-preference) {
+  .belt .ar { animation: slide 0.45s var(--d, 0ms) cubic-bezier(.2, .8, .2, 1) both; }
+  @keyframes slide { from { transform: translateX(-70px); opacity: 0; } to { transform: none; opacity: 1; } }
+  .needle { transition: transform 0.6s cubic-bezier(.3, 1.4, .5, 1); }
+}
+.gauge text { font: 11px var(--f-mono); fill: var(--muted); }
+.gauge .g-ok { stroke: var(--pri); } .gauge .g-bad { stroke: var(--hot); }
+.gauge .needle line { stroke: var(--ink); stroke-width: 3; stroke-linecap: round; }
+.gauge .hub { fill: var(--ink); }
+.gauge .w { font: 600 28px var(--f-display); fill: var(--ink); }
+.bigstat { display: flex; flex-wrap: wrap; gap: 8px; }
+.pill { display: inline-flex; align-items: center; gap: 6px; font: 600 12.5px var(--f-mono); padding: 4px 10px; border-radius: 999px; background: var(--pri-soft); color: var(--pri); }
+.pill.bad { background: var(--hot-soft); color: var(--hot); }
+.pill.co { background: var(--corn-soft); color: var(--corn-dk); }
+
+/* Tabla de datos */
+.dtools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.dscroll { max-height: 440px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
+table.dt { border-collapse: collapse; width: 100%; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+table.dt th { position: sticky; top: 0; background: var(--surface-2); text-align: left; font-size: 12.5px; color: var(--muted); padding: 8px; z-index: 1; }
+table.dt td { padding: 3px 6px; border-top: 1px solid var(--line); }
+table.dt td:first-child { color: var(--muted); font-family: var(--f-mono); font-size: 12px; width: 44px; text-align: right; padding-right: 10px; }
+table.dt input, table.dt select { padding: 5px 7px; border-radius: 6px; }
+table.dt tr.bad td:first-child { color: var(--hot); font-weight: 600; }
+table.dt tr.bad select { border-color: var(--hot); color: var(--hot); }
+table.dt tr.out input[data-k="peso"] { border-color: var(--corn); background: var(--corn-soft); }
+table.dt .del { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 15px; padding: 4px 8px; border-radius: 6px; }
+table.dt .del:hover { color: var(--hot); background: var(--hot-soft); }
+.drop { border: 2px dashed var(--line); border-radius: var(--r); padding: 16px; text-align: center; color: var(--muted); font-size: 14px; }
+.drop.on { border-color: var(--pri); background: var(--pri-soft); color: var(--ink); }
+.msg { font-size: 14px; }
+
+/* Tablas generales */
+.tscroll { overflow-x: auto; min-width: 0; }
+table.data { border-collapse: collapse; width: 100%; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+table.data th, table.data td { padding: 7px 10px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+table.data th:first-child, table.data td:first-child { text-align: left; }
+table.data thead th { font-size: 12.5px; color: var(--muted); font-weight: 600; }
+table.data td { font-family: var(--f-mono); }
+table.data td.txt { font-family: var(--f-body); text-align: left; white-space: normal; }
+table.data tr.on td { background: var(--hot-soft); }
+.criteria { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.criteria li { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 10px; font-size: 14px; }
+.criteria .cl { font: 600 13px var(--f-mono); width: 28px; height: 28px; border-radius: 6px; background: var(--pri); color: var(--on); display: grid; place-items: center; }
+.criteria b { display: block; }
+.samples { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; max-height: 240px; overflow-y: auto; }
+.samples div { font: 12.5px var(--f-mono); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; display: flex; justify-content: space-between; gap: 6px; }
+.samples div b { color: var(--pri); }
+
+/* Inicio */
+.hero { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 28px; align-items: center; }
+@media (max-width: 900px) { .hero { grid-template-columns: minmax(0, 1fr); } }
+.hero h1 { font-size: clamp(34px, 5.6vw, 62px); font-weight: 800; letter-spacing: -0.02em; }
+.hero h1 em { font-style: normal; color: var(--corn-dk); background: var(--corn-soft); padding: 0 8px; border-radius: 10px; }
+.kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
+.kpis div { background: var(--surface); padding: 14px 16px; display: grid; gap: 2px; }
+.kpis b { font-family: var(--f-display); font-size: 28px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.kpis span { font-size: 13px; color: var(--muted); }
+@media (max-width: 760px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.cards3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 900px) { .cards3 { grid-template-columns: minmax(0, 1fr); } }
+.excard { display: grid; gap: 8px; text-decoration: none; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 18px; align-content: start; }
+.excard:hover { border-color: var(--pri); }
+.excard .n { font: 600 12px var(--f-mono); color: var(--hot); }
+.excard h3 { font-size: 22px; }
+.excard p { font-size: 14px; color: var(--muted); }
+.excard .go { font-weight: 600; color: var(--pri); font-size: 14px; }
+.howto { display: flex; flex-wrap: wrap; gap: 8px; counter-reset: h; margin: 0; padding: 0; list-style: none; }
+.howto li { counter-increment: h; display: flex; align-items: center; gap: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 5px 14px 5px 5px; font-size: 14px; }
+.howto li::before { content: counter(h); flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--corn); color: #2a1a04; display: grid; place-items: center; font: 600 12px var(--f-mono); }
+
+/* Tabla Z */
+.zgrid { display: grid; grid-template-columns: minmax(0, 360px) minmax(0, 1fr); gap: 18px; align-items: start; }
+@media (max-width: 900px) { .zgrid { grid-template-columns: minmax(0, 1fr); } }
+.zread { display: grid; gap: 8px; }
+.zread div { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 8px; font-size: 14px; }
+.zread i { font: 600 12px var(--f-mono); font-style: normal; width: 24px; height: 24px; border-radius: 50%; background: var(--pri-soft); color: var(--pri); display: grid; place-items: center; }
+.ztabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 1320px) { .ztabs { grid-template-columns: minmax(0, 1fr); } }
+table.zt { border-collapse: collapse; font: 12.5px var(--f-mono); font-variant-numeric: tabular-nums; width: 100%; }
+table.zt caption { text-align: left; font: 600 13px var(--f-body); color: var(--muted); padding-bottom: 6px; }
+table.zt th, table.zt td { padding: 3px 3px; text-align: center; border: 1px solid var(--line); }
+table.zt thead th, table.zt tbody th { background: var(--surface-2); font-weight: 600; }
+table.zt td { cursor: pointer; }
+table.zt td:hover { outline: 2px solid var(--pri); outline-offset: -2px; }
+table.zt .rh, table.zt .ch { background: var(--pri-soft); }
+table.zt th.rh, table.zt th.ch { background: var(--pri); color: var(--on); }
+table.zt td.hit { background: var(--hot); color: var(--on); font-weight: 600; }
+table.zt td.used { box-shadow: inset 0 -3px 0 var(--hot); }
+.zchips { display: flex; flex-wrap: wrap; gap: 6px; }
+.zchips .chip { font-family: var(--f-mono); font-size: 12.5px; }
+.zchips .chip small { font-family: var(--f-body); color: var(--muted); margin-left: 6px; }
+
+/* Preguntas */
+.qhead { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.qscore { font: 600 13px var(--f-mono); color: var(--pri); }
+.q { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+.qq { font-weight: 600; display: flex; gap: 10px; }
+.qq span { flex: none; width: 24px; height: 24px; border-radius: 6px; background: var(--corn-soft); color: var(--corn-dk); display: grid; place-items: center; font: 600 12px var(--f-mono); }
+.qopts { display: flex; flex-wrap: wrap; gap: 8px; padding-left: 34px; }
+.qopts button { border: 1px solid var(--line); background: var(--surface); border-radius: 8px; padding: 8px 12px; cursor: pointer; font-size: 14px; text-align: left; }
+.qopts button:hover:not(:disabled) { border-color: var(--pri); background: var(--pri-soft); }
+.qopts button.right { background: var(--pri); border-color: var(--pri); color: var(--on); }
+.qopts button.wrong { background: var(--hot-soft); border-color: var(--hot); text-decoration: line-through; }
+.qwhy { padding-left: 34px; font-size: 14px; color: var(--muted); }
+.qwhy b { color: var(--ink); }
+@media (max-width: 520px) { .qopts, .qwhy { padding-left: 0; } }
+
+footer { border-top: 1px solid var(--line); background: var(--surface); }
+footer .in { max-width: 1200px; margin: 0 auto; padding-block: 18px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); font-size: 13px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 6px 24px; justify-content: space-between; }
+@media (prefers-reduced-motion: no-preference) { .view:not([hidden]) { animation: rise 0.3s ease-out; } @keyframes rise { from { opacity: 0.4; transform: translateY(6px); } } }
+</style>
+
+<header class="top">
+  <div class="top-in">
+    <a class="brand" href="#inicio" aria-label="Inicio">
+      <svg class="logo" width="38" height="38" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="var(--pri)"/><g class="ar"><circle cx="32" cy="32" r="20" fill="var(--corn)" stroke="var(--surface)" stroke-width="3"/><path class="grill" pathLength="1" d="M22 26h20" stroke-width="3" stroke-linecap="round"/><path class="grill" pathLength="1" d="M20 33h24" stroke-width="3" stroke-linecap="round"/><path class="grill" pathLength="1" d="M23 40h18" stroke-width="3" stroke-linecap="round"/></g></svg>
+      <span><b>Control de Arepas</b><small>Binomial · Normal · Muestral</small></span>
+    </a>
+    <nav class="tabs" aria-label="Secciones">
+      <a href="#inicio" data-view="inicio">Inicio</a>
+      <a href="#datos" data-view="datos">Datos</a>
+      <a href="#binomial" data-view="binomial">Binomial</a>
+      <a href="#normal" data-view="normal">Normal</a>
+      <a href="#muestral" data-view="muestral">Muestral</a>
+      <a href="#tabla-z" data-view="tabla-z">Tabla Z</a>
+      <a href="#resumen" data-view="resumen">Resumen</a>
+    </nav>
+    <button type="button" class="icon-btn" id="themeBtn" aria-label="Cambiar entre modo claro y oscuro"><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10 2.5 A7.5 7.5 0 0 1 10 17.5 Z" fill="currentColor"/></svg></button>
+  </div>
+</header>
+
+<main>
+<!-- ================= INICIO ================= -->
+<section id="v-inicio" class="view">
+  <div class="hero">
+    <div class="stack">
+      <p class="kicker">Estadística y probabilidad · Unidad III</p>
+      <h1>¿Cuántas <em>arepas</em> salen bien?</h1>
+      <p class="lead">Una arepería de Cúcuta (caso de ejemplo) produce arepas que deben pesar <b id="hNom">120 g</b>. El equipo de calidad revisa dos cosas: si la arepa sale <b>defectuosa</b> (quemada, rota o cruda) y cuánto <b>pesa</b>. Con esos datos hacemos tres experimentos, uno por cada distribución del semestre.</p>
+      <ol class="howto" aria-label="Cómo usar la aplicación"><li>Revisa o carga tus datos en <a href="#datos">Datos</a></li><li>Abre cada experimento</li><li>Cambia valores y mira cómo responde</li></ol>
+    </div>
+    <div class="panel">
+      <h3>Tus datos ahora</h3>
+      <div class="kpis" id="kpis"></div>
+      <p class="sub" id="kpiNote"></p>
+    </div>
+  </div>
+  <div class="cards3">
+    <a class="excard" href="#binomial"><span class="n">EXPERIMENTO 1 · BINOMIAL</span><h3>Revisar n arepas</h3><p>Sacamos n arepas de la línea y contamos cuántas salen defectuosas. Cada arepa es buena o defectuosa: es un conteo.</p><span class="go">Abrir experimento →</span></a>
+    <a class="excard" href="#normal"><span class="n">EXPERIMENTO 2 · NORMAL</span><h3>Pesar una arepa</h3><p>Tomamos una arepa al azar y la pesamos. El peso es una medida continua que se reparte en forma de campana.</p><span class="go">Abrir experimento →</span></a>
+    <a class="excard" href="#muestral"><span class="n">EXPERIMENTO 3 · MUESTRAL</span><h3>Promediar un lote</h3><p>Tomamos un lote de n arepas y calculamos su peso promedio para decidir si el lote se acepta o se rechaza.</p><span class="go">Abrir experimento →</span></a>
+  </div>
+  <div class="panel">
+    <h3>¿Qué distribución uso?</h3>
+    <div class="tscroll"><table class="data">
+      <thead><tr><th>Si la pregunta es…</th><th>La variable…</th><th>Distribución</th></tr></thead>
+      <tbody>
+        <tr><td class="txt">“De 10 arepas, ¿cuántas salen defectuosas?”</td><td class="txt">se cuenta (0, 1, 2, …)</td><td class="txt"><b>Binomial</b></td></tr>
+        <tr><td class="txt">“De 100 arepas, ¿cuántas…?” (n grande)</td><td class="txt">se cuenta, pero n·p ≥ 5</td><td class="txt"><b>Aproximación normal</b> con ±0,5</td></tr>
+        <tr><td class="txt">“¿Qué tan probable es que una arepa pese menos de 110 g?”</td><td class="txt">se mide (admite decimales)</td><td class="txt"><b>Normal</b></td></tr>
+        <tr><td class="txt">“¿Qué tan probable es que el promedio de un lote de 36 baje de 118 g?”</td><td class="txt">es un promedio de un grupo</td><td class="txt"><b>Muestral</b></td></tr>
+      </tbody>
+    </table></div>
+  </div>
+</section>
+
+<!-- ================= DATOS ================= -->
+<section id="v-datos" class="view" hidden>
+  <div class="sec-head">
+    <p class="kicker">Paso 1 · Los datos</p>
+    <h2>Tabla de producción</h2>
+    <p class="lead">Cada fila es una arepa revisada: su lote, su peso en gramos y su estado. Puedes editar cualquier celda, agregar o borrar filas, o cargar tu propio Excel. Todos los experimentos se recalculan con esta tabla.</p>
+  </div>
+  <div class="split">
+    <div class="stack">
+      <div class="panel">
+        <h3>Cargar o cambiar datos</h3>
+        <label class="drop" id="drop" for="file"><b>Arrastra aquí tu Excel o CSV</b><br>o toca para elegir el archivo</label>
+        <input type="file" id="file" accept=".xlsx,.xls,.csv" hidden>
+        <p class="sub">El archivo necesita una columna <b>Peso</b> (en gramos). Opcionales: <b>Estado</b> (Buena, Quemada, Rota, Cruda o Sí/No) y <b>Lote</b>.</p>
+        <p class="msg" id="msg" aria-live="polite"></p>
+        <div class="dtools">
+          <button type="button" class="btn ghost" id="exportX">Descargar Excel</button>
+          <button type="button" class="btn ghost" id="addRow">+ Agregar arepa</button>
+        </div>
+        <div class="row">
+          <div class="field"><label for="genN">Arepas de ejemplo</label><input type="number" id="genN" min="10" max="2000" step="10" value="200"></div>
+          <button type="button" class="btn ghost" id="genBtn" style="align-self:end">Generar nuevos datos</button>
+        </div>
+        <div class="dtools"><button type="button" class="link" id="restore">Restaurar datos originales</button><button type="button" class="link" id="clearAll" style="color:var(--hot)">Borrar toda la tabla</button><button type="button" class="link" id="undo" hidden>Deshacer último cambio grande</button></div>
+      </div>
+      <div class="panel">
+        <h3>Especificación del peso</h3>
+        <p class="sub">Una arepa “está en norma” si su peso queda entre el mínimo y el máximo.</p>
+        <div class="row">
+          <div class="field"><label for="sNom">Ideal (g)</label><input type="number" id="sNom" step="1"></div>
+          <div class="field"><label for="sLie">Mínimo (g)</label><input type="number" id="sLie" step="1"></div>
+          <div class="field"><label for="sLse">Máximo (g)</label><input type="number" id="sLse" step="1"></div>
+        </div>
+      </div>
+    </div>
+    <div class="stack">
+      <div class="panel">
+        <div class="bigstat" id="dStats"></div>
+        <svg id="dHist" class="chart" role="img" aria-label="Histograma del peso de las arepas"></svg>
+        <div class="legend"><span><i class="co"></i>Arepas por peso</span><span><i class="ho"></i>Límites de la especificación</span></div>
+      </div>
+      <div class="panel">
+        <div class="row" style="justify-content:space-between"><h3>Arepas (<span id="nRows">0</span>)</h3><span class="sub">Las filas en rojo son defectuosas; en amarillo, fuera de peso.</span></div>
+        <div class="dscroll"><table class="dt"><thead><tr><th>#</th><th>Lote</th><th>Peso (g)</th><th>Estado</th><th></th></tr></thead><tbody id="tbody"></tbody></table></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= BINOMIAL ================= -->
+<section id="v-binomial" class="view" hidden>
+  <div class="sec-head">
+    <p class="kicker">Experimento 1 · Variable aleatoria discreta</p>
+    <h2>Distribución binomial</h2>
+    <p class="lead">Sacamos n arepas de la línea, una por una, y revisamos cada una. Contamos cuántas salen defectuosas. Ese conteo solo puede valer 0, 1, 2, …, n.</p>
+  </div>
+  <div class="exp" id="bExp"></div>
+  <div class="panel">
+    <div class="row" style="justify-content:space-between"><h3>Línea de producción</h3><span class="pill co" id="beltInfo"></span></div>
+    <p class="sub" id="beltSub"></p>
+    <svg id="belt" class="chart belt" role="img" aria-label="Arepas revisadas en la banda"></svg>
+    <div class="row">
+      <button type="button" class="btn" id="bRun">Revisar arepas</button>
+      <button type="button" class="btn ghost" id="bRun1000">Repetir 1.000 veces</button>
+      <button type="button" class="link" id="bReset">Reiniciar</button>
+    </div>
+    <p class="sub" id="bSimInfo"></p>
+  </div>
+  <div class="split">
+    <div class="panel">
+      <h3>Planteamiento</h3>
+      <div class="field"><label for="bN">Arepas revisadas (n)</label><div class="row"><input type="range" id="bNr" min="1" max="40" aria-label="n con deslizador"><input type="number" id="bN" min="1" max="40" style="max-width:84px"></div></div>
+      <div class="field"><label for="bType">Tipo de pregunta</label>
+        <select id="bType"><option value="eq">Exactamente x · P(X = x)</option><option value="le">Como máximo x · P(X ≤ x)</option><option value="lt">Menos de x · P(X &lt; x)</option><option value="ge">Por lo menos x · P(X ≥ x)</option><option value="gt">Más de x · P(X &gt; x)</option><option value="bt">Entre a y b · P(a ≤ X ≤ b)</option></select></div>
+      <div class="row" id="bOne"><div class="field"><label for="bX">Valor de x</label><input type="number" id="bX" min="0"></div></div>
+      <div class="row" id="bTwo" hidden><div class="field"><label for="bA">a</label><input type="number" id="bA" min="0"></div><div class="field"><label for="bB">b</label><input type="number" id="bB" min="0"></div></div>
+      <div class="field"><span class="flabel">Preguntas de la arepería</span><div class="presets" id="bPresets"></div></div>
+      <dl class="params" id="bParams"></dl>
+    </div>
+    <div class="panel">
+      <div class="result"><span class="not" id="bNot"></span><strong id="bRes"></strong><span class="pct" id="bPct"></span></div>
+      <div id="bPict"></div>
+      <svg id="bChart" class="chart" role="img" aria-label="Distribución binomial"></svg>
+      <div class="legend"><span><i class="ho"></i>Lo que pide la pregunta</span><span><i class="ba"></i>Resto</span><span id="bDotLeg" hidden><i class="dt"></i>Frecuencia en la línea</span></div>
+      <p class="hint">Toca una barra para cambiar x.</p>
+      <div class="stepbar" id="bStepsBar"></div>
+      <ol class="steps" id="bSteps"></ol>
+    </div>
+  </div>
+  <div class="split wide">
+    <div class="panel"><h3>¿Por qué es binomial? Los 5 criterios</h3><ul class="criteria" id="bCrit"></ul></div>
+    <div class="panel"><h3>Tabla de la distribución</h3><div class="tscroll"><table class="data" id="bTable"></table></div></div>
+  </div>
+  <div class="panel" id="qBin"></div>
+</section>
+
+<!-- ================= NORMAL ================= -->
+<section id="v-normal" class="view" hidden>
+  <div class="sec-head">
+    <p class="kicker">Experimento 2 · Variable aleatoria continua</p>
+    <h2>Distribución normal</h2>
+    <p class="lead">Tomamos una arepa al azar y la pesamos. El peso se mide y admite decimales, así que es continuo. Con la media y la desviación de la tabla armamos la campana y calculamos áreas con Z = (X − μ) / σ. Aquí no se suma ni resta 0,5.</p>
+  </div>
+  <div class="exp" id="nExp"></div>
+  <div class="split">
+    <div class="panel">
+      <h3>La balanza</h3>
+      <p class="sub">Cada pesada toma una arepa real de tu tabla. Compara cuántas cumplen la pregunta con lo que predice el modelo.</p>
+      <svg id="gauge" class="chart gauge" role="img" aria-label="Balanza con el peso de la arepa"></svg>
+      <div class="row"><button type="button" class="btn" id="w1">Pesar una arepa</button><button type="button" class="btn ghost" id="w100">Pesar 100</button><button type="button" class="link" id="wReset">Reiniciar</button></div>
+      <div class="compare" id="wStats"></div>
+    </div>
+    <div class="panel">
+      <h3>Planteamiento</h3>
+      <dl class="params" id="nParams"></dl>
+      <div class="field"><label for="nType">Tipo de pregunta</label><select id="nType"><option value="lt">Menos de a · P(X &lt; a)</option><option value="gt">Más de a · P(X &gt; a)</option><option value="bt">Entre a y b · P(a &lt; X &lt; b)</option></select></div>
+      <div class="row"><div class="field"><label for="nA">a (g)</label><input type="number" id="nA" step="0.5"></div><div class="field" id="nBWrap"><label for="nB">b (g)</label><input type="number" id="nB" step="0.5"></div></div>
+      <div class="field"><span class="flabel">Preguntas de la arepería</span><div class="presets" id="nPresets"></div></div>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="result"><span class="not" id="nNot"></span><strong id="nRes"></strong><span class="pct" id="nPct"></span></div>
+    <div id="nPict"></div>
+    <svg id="nChart" class="chart" role="img" aria-label="Curva normal del peso con el área pedida"></svg>
+    <div class="legend"><span><i class="ln"></i>Modelo N(μ, σ)</span><span><i class="ho"></i>Probabilidad pedida</span><span>Debajo: gramos y su Z</span></div>
+    <p class="hint">Arrastra sobre la curva para mover el límite.</p>
+    <div class="stepbar" id="nStepsBar"></div>
+    <ol class="steps" id="nSteps"></ol>
+    <div class="compare" id="nCompare"></div>
+  </div>
+  <div class="split wide">
+    <div class="panel"><h3>Tus datos frente a la campana</h3><svg id="nHist" class="chart" role="img" aria-label="Histograma con curva normal"></svg><div class="legend"><span><i class="co"></i>Densidad de tus arepas</span><span><i class="ln"></i>Curva normal</span></div></div>
+    <div class="panel"><h3>Regla 68 · 95 · 99,7</h3><div class="tscroll"><table class="data" id="nRule"></table></div><p class="note" id="nRuleNote"></p></div>
+  </div>
+  <div class="panel">
+    <h3>Aproximación normal a la binomial</h3>
+    <p class="sub">Si revisamos muchas arepas (n grande), contar defectuosas con la binomial es largo. Se aproxima con una normal de μ = np y σ = √(npq), corrigiendo ±0,5 porque el conteo es discreto. Requiere np ≥ 5 y nq ≥ 5.</p>
+    <div class="split">
+      <div class="stack">
+        <div class="field"><label for="aN">Arepas revisadas (n)</label><div class="row"><input type="range" id="aNr" min="10" max="400" aria-label="n con deslizador"><input type="number" id="aN" min="10" max="400" style="max-width:90px"></div></div>
+        <div class="field"><label for="aType">Tipo de pregunta</label><select id="aType"><option value="le">Como máximo x</option><option value="lt">Menos de x</option><option value="ge">Por lo menos x</option><option value="gt">Más de x</option><option value="eq">Exactamente x</option><option value="bt">Entre a y b</option></select></div>
+        <div class="row" id="aOne"><div class="field"><label for="aX">Valor de x</label><input type="number" id="aX" min="0"></div></div>
+        <div class="row" id="aTwo" hidden><div class="field"><label for="aA">a</label><input type="number" id="aA" min="0"></div><div class="field"><label for="aB">b</label><input type="number" id="aB" min="0"></div></div>
+        <div id="aCond"></div>
+      </div>
+      <div class="stack">
+        <div class="compare" id="aCompare"></div>
+        <svg id="aChart" class="chart" role="img" aria-label="Binomial con la normal aproximada"></svg>
+        <div class="legend"><span><i class="ho"></i>Valores incluidos</span><span><i class="ba"></i>Resto</span><span><i class="ln"></i>Normal aproximada</span></div>
+        <div class="stepbar" id="aStepsBar"></div>
+        <ol class="steps" id="aSteps"></ol>
+      </div>
+    </div>
+  </div>
+  <div class="panel" id="qNor"></div>
+</section>
+
+<!-- ================= MUESTRAL ================= -->
+<section id="v-muestral" class="view" hidden>
+  <div class="sec-head">
+    <p class="kicker">Experimento 3 · Medias muestrales</p>
+    <h2>Distribución muestral</h2>
+    <p class="lead">Ya no pesamos una arepa: tomamos un lote de n arepas y calculamos su peso promedio x̄. Ese promedio cambia de lote en lote, pero mucho menos que una arepa sola.</p>
+  </div>
+  <div class="exp" id="mExp"></div>
+  <div class="panel">
+    <h3>1 · Todas las muestras posibles de 5 arepas</h3>
+    <p class="sub">Como el ejemplo de clase con N = 5: tomamos 5 arepas de tu tabla y listamos todas las muestras posibles.</p>
+    <div class="split">
+      <div class="stack">
+        <div class="tscroll"><table class="data" id="m1Pop"></table></div>
+        <p class="fm" id="m1Mu"></p>
+        <div class="field"><span class="flabel">Tamaño de muestra</span><div class="seg" id="m1N"><button type="button" data-n="2">n = 2</button><button type="button" data-n="3">n = 3</button></div></div>
+        <div class="field"><span class="flabel">Selección</span><div class="seg" id="m1Rep"><button type="button" data-r="0">Sin reposición</button><button type="button" data-r="1">Con reposición</button></div></div>
+        <button type="button" class="btn ghost" id="m1New">Tomar otras 5 arepas</button>
+      </div>
+      <div class="stack">
+        <p class="fm" id="m1M"></p>
+        <div class="samples" id="m1List"></div>
+        <svg id="m1Chart" class="chart" role="img" aria-label="Distribución de las medias"></svg>
+        <div class="tscroll"><table class="data" id="m1Check"></table></div>
+      </div>
+    </div>
+  </div>
+  <div class="panel">
+    <h3>2 · Inspector de lotes (teorema del límite central)</h3>
+    <p class="sub">Cada lote se saca al azar de tu tabla. El lote se <b>acepta</b> si su peso promedio queda dentro del rango; si no, se <b>rechaza</b>.</p>
+    <div class="split">
+      <div class="stack">
+        <div class="field"><label for="tN">Arepas por lote (n)</label><div class="row"><input type="range" id="tNr" min="2" max="100" aria-label="n con deslizador"><input type="number" id="tN" min="2" max="100" style="max-width:84px"></div></div>
+        <div class="row"><div class="field"><label for="rA">Aceptar desde (g)</label><input type="number" id="rA" step="0.5"></div><div class="field"><label for="rB">hasta (g)</label><input type="number" id="rB" step="0.5"></div></div>
+        <label class="check"><input type="checkbox" id="tFpc"><span>Factor de corrección para población finita <span class="sub" id="tFpcWhy"></span></span></label>
+        <div class="row"><button type="button" class="btn" id="tPlay">▶ Reproducir</button><button type="button" class="btn ghost" id="tS1">1 lote</button><button type="button" class="btn ghost" id="tS1000">+1.000</button><button type="button" class="link" id="tReset">Reiniciar</button></div>
+        <div class="bigstat" id="tLast"></div>
+        <p class="flabel">Población: todas las arepas de tu tabla</p>
+        <svg id="tPop" class="chart" role="img" aria-label="Distribución del peso de todas las arepas"></svg>
+      </div>
+      <div class="stack">
+        <div class="compare" id="tStats"></div>
+        <svg id="tChart" class="chart" role="img" aria-label="Histograma de los promedios de los lotes"></svg>
+        <div class="legend"><span><i class="co"></i>Promedios de los lotes</span><span><i class="ln"></i>Normal teórica N(μ, σ<sub>x̄</sub>)</span><span>Franja verde: rango de aceptación</span></div>
+        <p class="note" id="tNote"></p>
+      </div>
+    </div>
+  </div>
+  <div class="panel">
+    <h3>3 · Calculadora del promedio del lote</h3>
+    <div class="split">
+      <div class="stack">
+        <dl class="params" id="cParams"></dl>
+        <div class="field"><label for="cType">Tipo de pregunta</label><select id="cType"><option value="lt">Promedio menor que a · P(x̄ &lt; a)</option><option value="gt">Promedio mayor que a · P(x̄ &gt; a)</option><option value="bt">Promedio entre a y b · P(a &lt; x̄ &lt; b)</option></select></div>
+        <div class="row"><div class="field"><label for="cA">a (g)</label><input type="number" id="cA" step="0.5"></div><div class="field" id="cBWrap"><label for="cB">b (g)</label><input type="number" id="cB" step="0.5"></div></div>
+        <div class="field"><span class="flabel">Preguntas de la arepería</span><div class="presets" id="cPresets"></div></div>
+      </div>
+      <div class="stack">
+        <div class="result"><span class="not" id="cNot"></span><strong id="cRes"></strong><span class="pct" id="cPct"></span></div>
+        <div id="cPict"></div>
+        <svg id="cChart" class="chart" role="img" aria-label="Distribución del promedio con el área pedida"></svg>
+        <div class="legend"><span><i class="ln"></i>Promedio del lote</span><span><i class="dash"></i>Una sola arepa</span><span><i class="ho"></i>Probabilidad pedida</span></div>
+        <p class="hint">Arrastra sobre la curva para mover el límite.</p>
+        <div class="stepbar" id="cStepsBar"></div>
+        <ol class="steps" id="cSteps"></ol>
+      </div>
+    </div>
+  </div>
+  <div class="panel" id="qMue"></div>
+</section>
+
+<!-- ================= TABLA Z ================= -->
+<section id="v-tabla-z" class="view" hidden>
+  <div class="sec-head">
+    <p class="kicker">Herramienta · Normal estándar N(0, 1)</p>
+    <h2>Tabla Z interactiva</h2>
+    <p class="lead">Escribe Z, arrastra el punto sobre la curva o toca una celda. La tabla marca la fila (parte entera y primer decimal) y la columna (segundo decimal), como en la lectura a mano.</p>
+  </div>
+  <div class="zgrid">
+    <div class="panel">
+      <div class="field"><label for="zIn">Valor de Z</label><div class="row"><input type="range" id="zR" min="-3.49" max="3.49" step="0.01" aria-label="Z con deslizador"><input type="number" id="zIn" min="-3.49" max="3.49" step="0.01" style="max-width:96px"></div></div>
+      <div class="field"><span class="flabel">Área que quieres leer</span><div class="seg" id="zMode"><button type="button" data-m="izq">Izquierda de z</button><button type="button" data-m="der">Derecha de z</button><button type="button" data-m="cero">Entre 0 y z</button><button type="button" data-m="centro">Entre −z y z</button></div></div>
+      <div class="zread" id="zRead"></div>
+      <div class="field"><label for="zArea">Buscar Z por área acumulada Φ(z)</label><div class="row"><input type="number" id="zArea" min="0.0002" max="0.9998" step="0.0001" placeholder="0,9500" style="max-width:130px"><button type="button" class="btn ghost" id="zFind">Buscar</button></div><p class="sub" id="zFound"></p></div>
+      <div class="field"><span class="flabel">Z que usaste en los experimentos</span><div class="zchips" id="zUsed"></div></div>
+    </div>
+    <div class="panel">
+      <div class="result"><span class="not" id="zNot"></span><strong id="zRes"></strong><span class="pct" id="zPct"></span></div>
+      <svg id="zChart" class="chart" role="img" aria-label="Curva normal estándar; se puede arrastrar el punto"></svg>
+      <p class="sub" id="zNote"></p>
+    </div>
+  </div>
+  <div class="panel"><h3>Tabla de probabilidad acumulada Φ(z)</h3><div class="ztabs"><div class="tscroll"><table class="zt" id="ztNeg"></table></div><div class="tscroll"><table class="zt" id="ztPos"></table></div></div></div>
+</section>
+
+<!-- ================= RESUMEN ================= -->
+<section id="v-resumen" class="view" hidden>
+  <div class="sec-head">
+    <p class="kicker">Lo que dicen tus datos</p>
+    <h2>Resumen de los tres experimentos</h2>
+    <p class="lead">Se calcula con la tabla actual. Si cambias los datos, el resumen cambia.</p>
+  </div>
+  <div class="panel"><div class="tscroll"><table class="data" id="kTable"></table></div></div>
+  <div class="cards3" id="kDec"></div>
+  <div class="panel"><h3>Cómo se conectan</h3><ul id="kLink" style="margin:0;padding-left:18px;display:grid;gap:8px"></ul></div>
+</section>
+</main>
+
+<footer><div class="in"><span>Control de Arepas · Estadística descriptiva y probabilidad · Universidad Simón Bolívar, sede Cúcuta</span><span>Caso de ejemplo con datos editables</span></div></footer>
+
+<script>
+'use strict';
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ================= Números ================= */
+const NF = {};
+function fmt(v, d = 2) {
+  if (!isFinite(v)) return v > 0 ? '∞' : '−∞';
+  const f = NF[d] || (NF[d] = new Intl.NumberFormat('es-CO', { minimumFractionDigits: d, maximumFractionDigits: d }));
+  let s = f.format(v); if (s[0] === '-') s = '−' + s.slice(1); if (/^−0(,0+)?$/.test(s)) s = s.slice(1); return s;
+}
+const pct = (p, d = 2) => fmt(p * 100, d) + ' %';
+const r2 = v => Math.round(v * 100) / 100, r4 = v => Math.round(v * 1e4) / 1e4;
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const sum = a => a.reduce((x, y) => x + y, 0), mean = a => a.length ? sum(a) / a.length : 0;
+const sdS = a => { if (a.length < 2) return 0; const m = mean(a); return Math.sqrt(sum(a.map(v => (v - m) ** 2)) / (a.length - 1)); };
+const sdP = a => { if (!a.length) return 0; const m = mean(a); return Math.sqrt(sum(a.map(v => (v - m) ** 2)) / a.length); };
+const small = v => fmt(v, v !== 0 && Math.abs(v) < 0.001 ? 6 : 4);
+const fx = v => fmt(v, Number.isInteger(v) ? 0 : (Math.abs(v * 10 - Math.round(v * 10)) < 1e-9 ? 1 : 2));
+const g = v => fx(r2(v)) + ' g';
+function erfc(x) { const z = Math.abs(x), t = 1 / (1 + 0.5 * z); const r = t * Math.exp(-z * z - 1.26551223 + t * (1.00002368 + t * (0.37409196 + t * (0.09678418 + t * (-0.18628806 + t * (0.27886807 + t * (-1.13520398 + t * (1.48851587 + t * (-0.82215223 + t * 0.17087277))))))))); return x >= 0 ? r : 2 - r; }
+const Phi = z => 0.5 * erfc(-z / Math.SQRT2);
+const pdf = (x, m, s) => Math.exp(-0.5 * ((x - m) / s) ** 2) / (s * Math.sqrt(2 * Math.PI));
+const zRound = z => { const r = Math.sign(z) * Math.round(Math.abs(z) * 100 + 1e-9) / 100; return r === 0 ? 0 : r; };
+const tab = z => r4(Phi(z));
+const LF = [0]; for (let i = 1; i <= 2000; i++) LF[i] = LF[i - 1] + Math.log(i);
+function comb(n, k) { if (k < 0 || k > n) return 0; k = Math.min(k, n - k); let r = 1; for (let i = 1; i <= k; i++) r = r * (n - k + i) / i; return Math.round(r); }
+function pmf(n, k, p) { if (k < 0 || k > n) return 0; if (p <= 0) return k === 0 ? 1 : 0; if (p >= 1) return k === n ? 1 : 0; return Math.exp(LF[n] - LF[k] - LF[n - k] + k * Math.log(p) + (n - k) * Math.log(1 - p)); }
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+/* ================= Datos ================= */
+const ESTADOS = ['Buena', 'Quemada', 'Rota', 'Cruda', 'Defectuosa'];
+const isDef = r => r.estado !== 'Buena';
+function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function genData(n = 200, seed = 7) {
+  const rnd = mulberry32(seed), out = [];
+  for (let i = 0; i < n; i++) {
+    const z = Math.sqrt(-2 * Math.log(rnd() || 1e-9)) * Math.cos(2 * Math.PI * rnd());
+    const peso = Math.round((120.5 + 5.8 * z) * 10) / 10, u = rnd();
+    out.push({ lote: 1 + Math.floor(i / 25), peso, estado: u < 0.04 ? 'Quemada' : u < 0.065 ? 'Rota' : u < 0.08 ? 'Cruda' : 'Buena' });
+  }
+  return out;
+}
+const KEY = 'arepas-datos-v1';
+let SPEC = { nom: 120, lie: 110, lse: 130 };
+let ROWS = null, UNDO = null;
+try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s && Array.isArray(s.rows)) { ROWS = s.rows; if (s.spec) SPEC = s.spec; } } catch (e) { }
+if (!ROWS) ROWS = genData();
+function save() { try { localStorage.setItem(KEY, JSON.stringify({ rows: ROWS, spec: SPEC })); } catch (e) { } }
+let ST = {};
+function stats() {
+  const w = ROWS.map(r => r.peso), N = w.length, d = ROWS.filter(isDef).length;
+  const inS = w.filter(x => x >= SPEC.lie && x <= SPEC.lse).length;
+  return { N, w, def: d, p: N ? d / N : 0, mu: r2(mean(w)), s: r2(sdS(w)), sp: r2(sdP(w)), min: N ? Math.min(...w) : 0, max: N ? Math.max(...w) : 0, inS, ok: N >= 5 && sdS(w) > 0 };
+}
+ST = stats();
+let VER = 1; const RENDERED = {};
+function changed() { VER++; ST = stats(); bin.last = null; bin.sims = []; nor.wk = nor.wc = 0; nor.last = null; if (typeof stopPlay === 'function') stopPlay(); tl.means = []; tl.acc = 0; tl.last = null; save(); renderKpis(); const v = currentView(); if (v !== 'datos') renderView(v, true); else renderDatosSide(); }
+
+/* ================= SVG ================= */
+const NS = 'http://www.w3.org/2000/svg';
+function S(tag, at = {}, p) { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); if (p) p.appendChild(e); return e; }
+function Tx(p, x, y, s, at = {}) { const t = S('text', Object.assign({ x, y }, at), p); t.textContent = s; return t; }
+function prep(svg, W, H) { svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.replaceChildren(); }
+function niceStep(range, target) { const raw = range / target, mag = 10 ** Math.floor(Math.log10(raw)), f = raw / mag; return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * mag; }
+function niceTicks(a, b, k) { const st = niceStep(b - a, k), out = []; for (let v = Math.ceil(a / st) * st; v <= b + 1e-9; v += st) out.push({ v: r2(v) }); return out; }
+
+function drawNormal(svg, o) {
+  const W = 640, H = o.H || 270, m = { l: 22, r: 22, t: o.marks === false ? 14 : 34, b: o.zRow ? 54 : 32 };
+  prep(svg, W, H);
+  const { mu, sd } = o, xmin = o.xmin ?? mu - 3.8 * sd, xmax = o.xmax ?? mu + 3.8 * sd;
+  const X = v => m.l + (v - xmin) / (xmax - xmin) * (W - m.l - m.r);
+  let ymax = o.noCurve ? 0 : pdf(mu, mu, sd);
+  if (o.bars) ymax = Math.max(ymax, ...o.bars.map(b => b.h));
+  if (o.curve2) ymax = Math.max(ymax, pdf(o.curve2.mu, o.curve2.mu, o.curve2.sd));
+  ymax = (ymax || 1) * 1.08;
+  const Y = v => H - m.b - v / ymax * (H - m.t - m.b), base = Y(0);
+  const path = (mu2, sd2, a, b) => { let d = ''; for (let i = 0; i <= 180; i++) { const x = a + (b - a) * i / 180; d += (i ? 'L' : 'M') + X(x).toFixed(1) + ',' + Y(pdf(x, mu2, sd2)).toFixed(1); } return d; };
+  if (o.zone) { const za = Math.max(o.zone[0], xmin), zb = Math.min(o.zone[1], xmax); if (zb > za) S('rect', { x: X(za), y: m.t, width: X(zb) - X(za), height: base - m.t, class: 'zone' }, svg); }
+  if (o.bars) o.bars.forEach(b => { const x0 = X(Math.max(b.x0, xmin)), x1 = X(Math.min(b.x1, xmax)); if (x1 <= x0) return; S('rect', { x: x0 + 0.5, y: Y(b.h), width: Math.max(0, x1 - x0 - 1), height: Math.max(0, base - Y(b.h)), class: o.barClass || 'bar' }, svg); });
+  if (o.curve2) S('path', { d: path(o.curve2.mu, o.curve2.sd, xmin, xmax), class: 'curve2' }, svg);
+  const a = Math.max(o.a ?? -Infinity, xmin), b = Math.min(o.b ?? Infinity, xmax);
+  if (!o.noCurve && (o.a != null || o.b != null) && b > a) S('path', { d: path(mu, sd, a, b) + `L${X(b).toFixed(1)},${base}L${X(a).toFixed(1)},${base}Z`, class: 'shade' }, svg);
+  if (!o.noCurve) S('path', { d: path(mu, sd, xmin, xmax), class: 'curve' }, svg);
+  S('line', { x1: m.l, x2: W - m.r, y1: base, y2: base, class: 'axis' }, svg);
+  const ticks = o.ticks || [-3, -2, -1, 0, 1, 2, 3].map(k => ({ v: mu + k * sd, z: k }));
+  ticks.forEach(t => { if (t.v < xmin || t.v > xmax) return; const x = X(t.v); S('line', { x1: x, x2: x, y1: base, y2: base + 5, class: 'axis' }, svg); Tx(svg, x, base + 19, o.fx(t.v), { 'text-anchor': 'middle' }); if (o.zRow && t.z != null) Tx(svg, x, base + 37, 'z = ' + fmt(t.z, 0), { 'text-anchor': 'middle', class: 'z' }); });
+  if (o.vline != null && o.vline >= xmin && o.vline <= xmax) S('line', { x1: X(o.vline), x2: X(o.vline), y1: m.t, y2: base, class: 'vline' }, svg);
+  if (o.marks !== false) {
+    let lastX = -999;
+    [o.a, o.b].filter(v => v != null && isFinite(v) && v >= xmin && v <= xmax).forEach(v => {
+      const x = X(v), close = Math.abs(x - lastX) < 78;
+      S('line', { x1: x, x2: x, y1: m.t - 8, y2: base, class: 'mark' }, svg);
+      Tx(svg, clamp(x, m.l + 34, W - m.r - 34), m.t - 14, (o.markFx || o.fx)(v), { 'text-anchor': close ? 'start' : 'middle', class: 'mark-l', dx: close ? 6 : 0 });
+      lastX = x;
+    });
+  }
+  if (o.handles) [o.a, o.b].forEach(v => { if (v != null && isFinite(v) && v >= xmin && v <= xmax) S('circle', { cx: X(v), cy: Y(o.noCurve ? 0 : pdf(v, mu, sd)), r: 8, class: 'handle' }, svg); });
+  return { X, Y, W, H, m, xmin, xmax, base };
+}
+function drawBars(svg, o) {
+  const W = 640, H = o.H || 250, m = { l: 46, r: 12, t: 18, b: o.rotate ? 48 : 30 };
+  prep(svg, W, H);
+  const n = o.vals.length, bw = (W - m.l - m.r) / n;
+  let ymax = Math.max(...o.vals, ...(o.dots || [0])); if (o.curve) ymax = Math.max(ymax, pdf(o.curve.mu, o.curve.mu, o.curve.sd));
+  ymax = (ymax || 1) * 1.15;
+  const Y = v => H - m.b - v / ymax * (H - m.t - m.b), Xc = i => m.l + (i + 0.5) * bw, step = niceStep(ymax, 4);
+  for (let gg = 0; gg <= ymax + 1e-12; gg += step) { S('line', { x1: m.l, x2: W - m.r, y1: Y(gg), y2: Y(gg), class: 'grid' }, svg); Tx(svg, m.l - 6, Y(gg) + 4, o.yFmt ? o.yFmt(gg) : fmt(gg * 100, step * 100 < 1 ? 1 : 0) + '%', { 'text-anchor': 'end' }); }
+  if (o.shade && o.curve) {
+    const [lo, hi] = o.shade, k0 = o.k0 || 0, xa = Math.max(lo, k0 - 0.5), xb = Math.min(hi, k0 + n - 0.5);
+    if (xb > xa) { let d = ''; for (let i = 0; i <= 120; i++) { const x = xa + (xb - xa) * i / 120; d += (i ? 'L' : 'M') + Xc(x - k0).toFixed(1) + ',' + Y(pdf(x, o.curve.mu, o.curve.sd)).toFixed(1); } d += `L${Xc(xb - k0).toFixed(1)},${Y(0)}L${Xc(xa - k0).toFixed(1)},${Y(0)}Z`; S('path', { d, class: 'shade' }, svg); }
+  }
+  const pad = Math.min(6, bw * 0.15);
+  o.vals.forEach((v, i) => { S('rect', { x: Xc(i) - bw / 2 + pad, y: Y(v), width: Math.max(1, bw - 2 * pad), height: Math.max(0, Y(0) - Y(v)), class: o.on && o.on[i] ? 'bar-on' : (o.barClass || 'bar'), 'fill-opacity': o.shade ? 0.85 : 1 }, svg); if (o.valFmt && n <= 13) Tx(svg, Xc(i), Y(v) - 5, o.valFmt(v), { 'text-anchor': 'middle', class: 'val' }); });
+  const every = Math.ceil(n / (o.rotate ? 16 : 20));
+  o.labels.forEach((l, i) => { if (i % every) return; if (o.rotate) Tx(svg, Xc(i), Y(0) + 14, l, { 'text-anchor': 'end', transform: `rotate(-35 ${Xc(i)} ${Y(0) + 14})` }); else Tx(svg, Xc(i), Y(0) + 18, l, { 'text-anchor': 'middle' }); });
+  S('line', { x1: m.l, x2: W - m.r, y1: Y(0), y2: Y(0), class: 'axis' }, svg);
+  if (o.curve) { const k0 = o.k0 || 0; let d = ''; for (let i = 0; i <= 200; i++) { const x = k0 - 0.5 + n * i / 200; d += (i ? 'L' : 'M') + Xc(x - k0).toFixed(1) + ',' + Y(pdf(x, o.curve.mu, o.curve.sd)).toFixed(1); } S('path', { d, class: 'curve' }, svg); }
+  if (o.pick) o.vals.forEach((_, i) => { const r = S('rect', { x: Xc(i) - bw / 2, y: m.t, width: bw, height: H - m.t - m.b + 22, fill: 'transparent', class: 'hit', 'data-k': (o.k0 || 0) + i }, svg); S('title', {}, r).textContent = 'x = ' + ((o.k0 || 0) + i); });
+  if (o.dots) o.dots.forEach((v, i) => S('circle', { cx: Xc(i), cy: Y(v), r: 4.5, class: 'dot' }, svg));
+}
+
+/* ================= Ayudas ================= */
+function stepsHTML(arr) { return arr.map((s, i) => `<li><span class="sn">${i + 1}</span><div><p class="st">${s.t}</p>${s.f.map(f => `<p class="fm">${f}</p>`).join('')}</div></li>`).join(''); }
+const STEPMODE = {};
+function applySteps(id, reset = true) {
+  const st = STEPMODE[id] || (STEPMODE[id] = { step: false, i: 1 }), lis = $$('#' + id + ' > li');
+  if (reset) st.i = 1; st.i = clamp(st.i, 1, Math.max(1, lis.length));
+  lis.forEach((li, k) => li.classList.toggle('off', st.step && k >= st.i));
+  $('#' + id + 'Bar').innerHTML = st.step ? `<button type="button" class="btn" data-act="next"${st.i >= lis.length ? ' disabled' : ''}>Siguiente paso (${st.i} de ${lis.length})</button><button type="button" class="link" data-act="all">Ver todos los pasos</button>` : `<button type="button" class="btn ghost" data-act="step">Explicar paso a paso</button>`;
+}
+document.addEventListener('click', e => { const b = e.target.closest('.stepbar [data-act]'); if (!b) return; const id = b.closest('.stepbar').id.replace(/Bar$/, ''), st = STEPMODE[id] || (STEPMODE[id] = { step: false, i: 1 }); if (b.dataset.act === 'step') { st.step = true; st.i = 1; } else if (b.dataset.act === 'next') st.i++; else st.step = false; applySteps(id, false); });
+function pictHTML(prob, unit, sentence) { const k = Math.round(prob * 100), tiny = prob > 0 && k === 0; return `<div class="pict"><div class="icons" role="img" aria-label="${tiny ? 'menos de 1' : k} de cada 100 ${unit}">${Array.from({ length: 100 }, (_, i) => `<i${i < k ? ' class="on"' : ''}></i>`).join('')}</div><p class="plain">${sentence(tiny ? 'menos de 1' : 'unos ' + k)}</p></div>`; }
+function expHTML(items) { return items.map(([a, b, c]) => `<div><span>${a}</span><b>${b}</b>${c ? `<small>${c}</small>` : ''}</div>`).join(''); }
+function dragOn(svg, getMap, onVal) {
+  let on = false;
+  const val = ev => { const mp = getMap(); if (!mp) return null; const pt = svg.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY; const x = pt.matrixTransform(svg.getScreenCTM().inverse()).x; return mp.xmin + (x - mp.m.l) / (mp.W - mp.m.l - mp.m.r) * (mp.xmax - mp.xmin); };
+  svg.addEventListener('pointerdown', ev => { on = true; try { svg.setPointerCapture(ev.pointerId); } catch (_) { } const v = val(ev); if (v != null) onVal(v); });
+  svg.addEventListener('pointermove', ev => { if (!on) return; const v = val(ev); if (v != null) onVal(v); });
+  ['pointerup', 'pointercancel'].forEach(t => svg.addEventListener(t, () => { on = false; }));
+  svg.style.touchAction = 'pan-y';
+}
+function quiz(el, qs) {
+  const state = qs.map(() => null);
+  const draw = () => { el.innerHTML = `<div class="qhead"><h3>Ponte a prueba</h3><span class="qscore">${qs.length} preguntas</span></div>` + qs.map((q, i) => `<div class="q" data-i="${i}"><p class="qq"><span>${i + 1}</span>${q.q}</p><div class="qopts">${q.opts.map((o, j) => `<button type="button" data-j="${j}">${o}</button>`).join('')}</div><p class="qwhy" hidden></p></div>`).join('') + `<div><button type="button" class="link qreset">Volver a empezar</button></div>`; };
+  draw();
+  el.addEventListener('click', e => {
+    if (e.target.closest('.qreset')) { state.fill(null); draw(); return; }
+    const b = e.target.closest('.qopts button'); if (!b) return;
+    const qd = b.closest('.q'), i = +qd.dataset.i, q = qs[i]; if (state[i] != null) return;
+    const j = +b.dataset.j; state[i] = j === q.ok;
+    $$('.qopts button', qd).forEach((x, k) => { x.disabled = true; if (k === q.ok) x.classList.add('right'); else if (k === j) x.classList.add('wrong'); });
+    const w = $('.qwhy', qd); w.hidden = false; w.innerHTML = (state[i] ? '<b>¡Correcto!</b> ' : '<b>No es esa.</b> ') + q.why;
+    const c = state.filter(s => s === true).length, d = state.filter(s => s != null).length;
+    $('.qscore', el).textContent = `${c} de ${d} correctas` + (d === qs.length ? ' · terminaste' : '');
+  });
+}
+function zParts(z) { const a = Math.abs(z), row = Math.floor(a * 10 + 1e-7) / 10, col = Math.round((a - row) * 100) / 100; return { neg: z < 0, row, col }; }
+function zRead(z) { if (Math.abs(z) > 3.49) return `|Z| mayor que 3,49 (fuera de la tabla): Φ(${fmt(z)}) ≈ <b>${fmt(tab(z), 4)}</b>`; const { neg, row, col } = zParts(z); return `fila ${neg ? '−' : ''}${fmt(row, 1)} · columna ${fmt(col, 2)} → Φ(${fmt(z)}) = <b>${fmt(tab(z), 4)}</b>`; }
+const zBtn = z => Math.abs(z) <= 3.49 ? ` <button type="button" class="link zgo" data-z="${z}">ver en la tabla</button>` : '';
+const USED = new Map();
+const useZ = (src, zs) => USED.set(src, zs.filter(z => Math.abs(z) <= 3.49));
+const needData = id => { if (ST.ok) return false; $(id).innerHTML = `<p class="note warn">Necesitas al menos 5 arepas con pesos distintos en la tabla. <a href="#datos">Ir a Datos</a></p>`; return true; };
+
+/* ================= INICIO ================= */
+function renderKpis() {
+  $('#kpis').innerHTML = [[fmt(ST.N, 0), 'arepas revisadas'], [pct(ST.p, 1), `defectuosas (${ST.def})`], [g(ST.mu), 'peso promedio'], [ST.N ? pct(ST.inS / ST.N, 1) : '—', 'dentro de norma']].map(([b, s]) => `<div><b>${b}</b><span>${s}</span></div>`).join('');
+  $('#kpiNote').innerHTML = `Norma: entre ${g(SPEC.lie)} y ${g(SPEC.lse)}; ideal ${g(SPEC.nom)}. <a href="#datos">Cambiar datos</a>`;
+  $('#hNom').textContent = g(SPEC.nom);
+}
+
+/* ================= DATOS ================= */
+function rowHTML(r, i) {
+  const out = r.peso < SPEC.lie || r.peso > SPEC.lse;
+  return `<tr data-i="${i}" class="${isDef(r) ? 'bad' : ''} ${out ? 'out' : ''}"><td>${i + 1}</td><td><input type="number" data-k="lote" value="${r.lote}" min="1" step="1" aria-label="Lote de la arepa ${i + 1}" style="max-width:80px"></td><td><input type="number" data-k="peso" value="${r.peso}" step="0.1" aria-label="Peso de la arepa ${i + 1}" style="max-width:110px"></td><td><select data-k="estado" aria-label="Estado de la arepa ${i + 1}">${ESTADOS.map(e => `<option${e === r.estado ? ' selected' : ''}>${e}</option>`).join('')}</select></td><td><button type="button" class="del" aria-label="Borrar arepa ${i + 1}" title="Borrar">✕</button></td></tr>`;
+}
+function renderTable() { $('#tbody').innerHTML = ROWS.map(rowHTML).join(''); $('#nRows').textContent = ROWS.length; }
+function renderDatosSide() {
+  $('#nRows').textContent = ROWS.length;
+  const cnt = ESTADOS.map(e => [e, ROWS.filter(r => r.estado === e).length]).filter(([e, c]) => c || e === 'Buena');
+  $('#dStats').innerHTML = `<span class="pill">${ST.N} arepas</span><span class="pill">μ = ${fmt(ST.mu)} g</span><span class="pill">s = ${fmt(ST.s)} g</span><span class="pill">mín ${fx(ST.min)} · máx ${fx(ST.max)} g</span>` + cnt.map(([e, c]) => `<span class="pill ${e === 'Buena' ? '' : 'bad'}">${e}: ${c}</span>`).join('');
+  if (!ST.N) { prep($('#dHist'), 640, 60); Tx($('#dHist'), 320, 34, 'La tabla está vacía', { 'text-anchor': 'middle' }); return; }
+  const lo = Math.floor(Math.min(ST.min, SPEC.lie) / 2) * 2 - 2, hi = Math.ceil(Math.max(ST.max, SPEC.lse) / 2) * 2 + 2, bars = [];
+  for (let x = lo; x < hi; x += 2) bars.push({ x0: x, x1: x + 2, h: ROWS.filter(r => r.peso >= x && r.peso < x + 2).length });
+  drawNormal($('#dHist'), { mu: ST.mu, sd: ST.s || 1, bars, barClass: 'bar-t', noCurve: true, xmin: lo, xmax: hi, a: SPEC.lie, b: SPEC.lse, fx: v => fmt(v, 0), markFx: v => fx(v) + ' g', ticks: niceTicks(lo, hi, 8), H: 230 });
+  $('#sNom').value = SPEC.nom; $('#sLie').value = SPEC.lie; $('#sLse').value = SPEC.lse;
+}
+function setRows(rows, msg) { UNDO = { rows: ROWS, spec: { ...SPEC } }; ROWS = rows; $('#undo').hidden = false; renderTable(); changed(); renderDatosSide(); if (msg) say(msg); }
+function say(t, bad) { const m = $('#msg'); m.innerHTML = t; m.style.color = bad ? 'var(--hot)' : 'var(--pri)'; }
+function normEstado(v) {
+  const s = String(v ?? '').trim().toLowerCase(); if (!s) return 'Buena';
+  if (/quem/.test(s)) return 'Quemada'; if (/rot/.test(s)) return 'Rota'; if (/crud/.test(s)) return 'Cruda';
+  if (/^(buena|bueno|bien|ok|no|0|conforme|aceptada|normal|false|n)$/.test(s)) return 'Buena';
+  return 'Defectuosa';
+}
+const num = v => { if (typeof v === 'number') return v; const t = String(v ?? '').trim().replace(/\s/g, ''); if (!t) return NaN; const c = /,\d{1,2}$/.test(t) ? t.replace(/\./g, '').replace(',', '.') : t.replace(/,/g, ''); return parseFloat(c); };
+function parseAoA(aoa) {
+  aoa = aoa.filter(r => r && r.some(c => String(c ?? '').trim() !== ''));
+  if (!aoa.length) return { rows: [], skipped: 0, note: 'El archivo está vacío.' };
+  const head = aoa[0].map(c => String(c ?? '').toLowerCase());
+  const hasHead = head.some(h => /[a-záéíóú]/.test(h));
+  let iP = head.findIndex(h => /peso|gramo/.test(h)), iE = head.findIndex(h => /estado|defect|calidad|condici/.test(h)), iL = head.findIndex(h => /lote/.test(h));
+  const body = hasHead ? aoa.slice(1) : aoa;
+  if (iP < 0) { const cols = Math.max(...body.map(r => r.length)); let best = -1, bc = 0; for (let c = 0; c < cols; c++) { if (c === iL) continue; const k = body.filter(r => isFinite(num(r[c]))).length; if (k > bc) { bc = k; best = c; } } iP = best; }
+  if (iP < 0) return { rows: [], skipped: body.length, note: 'No encontré una columna de peso.' };
+  const rows = []; let skipped = 0;
+  body.forEach((r, i) => { const p = num(r[iP]); if (!isFinite(p) || p <= 0) { skipped++; return; } const l = iL >= 0 ? Math.round(num(r[iL])) : NaN; rows.push({ lote: isFinite(l) && l > 0 ? l : 1 + Math.floor(rows.length / 25), peso: Math.round(p * 10) / 10, estado: iE >= 0 ? normEstado(r[iE]) : 'Buena' }); });
+  return { rows, skipped, note: iE < 0 ? 'No había columna de estado: todas quedaron como Buena. Puedes cambiarlas en la tabla.' : '' };
+}
+function parseCSV(text) { const sep = (text.split('\n')[0].match(/;/g) || []).length > (text.split('\n')[0].match(/,/g) || []).length ? ';' : ','; return text.split(/\r?\n/).map(l => l.split(sep).map(c => c.replace(/^"|"$/g, ''))); }
+async function loadFile(f) {
+  if (!f) return;
+  try {
+    let aoa;
+    if (/\.csv$/i.test(f.name)) aoa = parseCSV(await f.text());
+    else if (window.XLSX) { const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' }); aoa = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, blankrows: false, raw: true }); }
+    else { say('Para leer Excel se necesita internet. Guarda tu archivo como CSV y vuelve a intentarlo.', true); return; }
+    const r = parseAoA(aoa);
+    if (!r.rows.length) { say((r.note || 'No encontré pesos válidos.') + ' Revisa que haya una columna Peso con números.', true); return; }
+    setRows(r.rows, `Se cargaron <b>${r.rows.length}</b> arepas de “${esc(f.name)}”${r.skipped ? ` (${r.skipped} filas sin peso válido se omitieron)` : ''}. ${r.note}`);
+  } catch (e) { say('No pude leer el archivo. Usa un .xlsx o .csv con una columna Peso.', true); }
+}
+function exportData() {
+  const aoa = [['Lote', 'Peso (g)', 'Estado'], ...ROWS.map(r => [r.lote, r.peso, r.estado])];
+  if (window.XLSX) { const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), 'Arepas'); XLSX.writeFile(wb, 'datos_arepas.xlsx'); }
+  else { const blob = new Blob([aoa.map(r => r.join(';')).join('\n')], { type: 'text/csv' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'datos_arepas.csv'; a.click(); }
+  say('Descarga iniciada. Si no aparece, tu navegador o visor puede estar bloqueando descargas.');
+}
+function initDatos() {
+  renderTable();
+  $('#tbody').addEventListener('change', e => {
+    const tr = e.target.closest('tr'); if (!tr) return; const i = +tr.dataset.i, k = e.target.dataset.k, r = ROWS[i];
+    if (k === 'estado') r.estado = e.target.value;
+    else { const v = num(e.target.value); if (!isFinite(v) || v <= 0) { e.target.value = r[k]; say('Escribe un número mayor que 0.', true); return; } r[k] = k === 'lote' ? Math.round(v) : Math.round(v * 10) / 10; }
+    tr.className = `${isDef(r) ? 'bad' : ''} ${r.peso < SPEC.lie || r.peso > SPEC.lse ? 'out' : ''}`;
+    changed(); renderDatosSide();
+  });
+  $('#tbody').addEventListener('click', e => { const b = e.target.closest('.del'); if (!b) return; ROWS.splice(+b.closest('tr').dataset.i, 1); renderTable(); changed(); renderDatosSide(); });
+  $('#addRow').addEventListener('click', () => { const last = ROWS[ROWS.length - 1]; ROWS.push({ lote: last ? last.lote : 1, peso: SPEC.nom, estado: 'Buena' }); renderTable(); changed(); renderDatosSide(); const ins = $$('#tbody input[data-k="peso"]'); const inp = ins[ins.length - 1]; inp.scrollIntoView({ block: 'nearest' }); inp.focus(); inp.select(); });
+  $('#genBtn').addEventListener('click', () => { const n = clamp(Math.round(+$('#genN').value || 200), 10, 2000); setRows(genData(n, Date.now() % 100000), `Se generaron <b>${n}</b> arepas nuevas al azar.`); });
+  $('#restore').addEventListener('click', () => { SPEC = { nom: 120, lie: 110, lse: 130 }; setRows(genData(), 'Se restauraron los 200 datos originales.'); });
+  $('#clearAll').addEventListener('click', () => setRows([], 'La tabla quedó vacía. Agrega arepas o carga un Excel.'));
+  $('#undo').addEventListener('click', () => { if (!UNDO) return; ROWS = UNDO.rows; SPEC = UNDO.spec; UNDO = null; $('#undo').hidden = true; renderTable(); changed(); renderDatosSide(); say('Se deshizo el último cambio.'); });
+  $('#exportX').addEventListener('click', exportData);
+  $('#file').addEventListener('change', e => { loadFile(e.target.files[0]); e.target.value = ''; });
+  const drop = $('#drop');
+  ['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('on'); }));
+  ['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('on'); }));
+  drop.addEventListener('drop', e => loadFile(e.dataTransfer.files[0]));
+  [['sNom', 'nom'], ['sLie', 'lie'], ['sLse', 'lse']].forEach(([id, k]) => $('#' + id).addEventListener('change', e => { const v = num(e.target.value); if (!isFinite(v)) return; SPEC[k] = v; if (SPEC.lie > SPEC.lse) [SPEC.lie, SPEC.lse] = [SPEC.lse, SPEC.lie]; renderTable(); changed(); renderDatosSide(); }));
+  renderDatosSide();
+}
+
+/* ================= BINOMIAL ================= */
+const bin = { n: 10, type: 'ge', x: 1, a: 1, b: 3, sims: [], last: null };
+const NOT = { eq: '=', le: '≤', lt: '<', ge: '≥', gt: '>' };
+function binSet(type, n, x, a, b) { const lo = Math.min(a, b), hi = Math.max(a, b), ks = []; for (let k = 0; k <= n; k++) if ((type === 'eq' && k === x) || (type === 'le' && k <= x) || (type === 'lt' && k < x) || (type === 'ge' && k >= x) || (type === 'gt' && k > x) || (type === 'bt' && k >= lo && k <= hi)) ks.push(k); return ks; }
+const binNot = (type, x, a, b) => type === 'bt' ? `P(${Math.min(a, b)} ≤ X ≤ ${Math.max(a, b)})` : `P(X ${NOT[type]} ${x})`;
+const binProb = (p, n, type, x, a, b) => sum(binSet(type, n, x, a, b).map(k => pmf(n, k, p)));
+const condTxt = (type, x, a, b) => ({ eq: `exactamente ${x}`, le: `como máximo ${x}`, lt: `menos de ${x}`, ge: `al menos ${x}`, gt: `más de ${x}`, bt: `entre ${Math.min(a, b)} y ${Math.max(a, b)}` }[type]);
+function initBin() {
+  const setN = v => { bin.n = clamp(Math.round(+v || 1), 1, 40); bin.sims = []; bin.last = null; renderBin(); };
+  $('#bN').addEventListener('change', e => setN(e.target.value)); $('#bNr').addEventListener('input', e => setN(e.target.value));
+  $('#bType').addEventListener('change', e => { bin.type = e.target.value; renderBin(); });
+  [['bX', 'x'], ['bA', 'a'], ['bB', 'b']].forEach(([id, k]) => $('#' + id).addEventListener('change', e => { bin[k] = clamp(Math.round(+e.target.value || 0), 0, bin.n); renderBin(); }));
+  $('#bPresets').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { Object.assign(bin, JSON.parse(b.dataset.p)); renderBin(); } });
+  $('#bChart').addEventListener('click', e => { const r = e.target.closest('[data-k]'); if (!r) return; const k = +r.dataset.k; if (bin.type === 'bt') { if (Math.abs(k - bin.a) <= Math.abs(k - bin.b)) bin.a = k; else bin.b = k; } else bin.x = k; renderBin(); });
+  $('#bRun').addEventListener('click', () => runBelt(1));
+  $('#bRun1000').addEventListener('click', () => runBelt(1000));
+  $('#bReset').addEventListener('click', () => { bin.sims = []; bin.last = null; renderBin(); });
+}
+function runBelt(times) {
+  if (!ST.N) return;
+  let pick = [];
+  for (let t = 0; t < times; t++) { pick = Array.from({ length: bin.n }, () => Math.floor(Math.random() * ROWS.length)); bin.sims.push(pick.filter(i => isDef(ROWS[i])).length); }
+  bin.last = pick; renderBin(); if (times === 1) drawBelt(pick, true);
+}
+function drawBelt(pick, anim) {
+  const svg = $('#belt'), n = bin.n, per = Math.min(n, 14), rowsN = Math.ceil(n / per), W = 640, RH = 74, H = 16 + rowsN * RH;
+  prep(svg, W, H);
+  for (let r = 0; r < rowsN; r++) { const y = 10 + r * RH; S('rect', { x: 8, y: y + 16, width: W - 16, height: 34, rx: 17, class: 'belt-band' }, svg); S('circle', { cx: 25, cy: y + 33, r: 8, class: 'roller' }, svg); S('circle', { cx: W - 25, cy: y + 33, r: 8, class: 'roller' }, svg); }
+  const items = pick || Array.from({ length: n }, () => null);
+  items.forEach((ri, k) => {
+    const r = Math.floor(k / per), c = k % per, cols = Math.min(per, n - r * per);
+    const cx = cols === 1 ? W / 2 : 56 + c * ((W - 112) / Math.max(per - 1, 1)), cy = 10 + r * RH + 33;
+    const row = ri != null ? ROWS[ri] : null, bad = row && isDef(row);
+    const gEl = S('g', { class: 'ar' + (bad ? ' bad' : ''), style: anim ? `--d:${k * 45}ms` : 'animation:none' }, svg);
+    if (!row) { S('circle', { cx, cy, r: 15, fill: 'none', stroke: 'var(--line)', 'stroke-dasharray': '3 3' }, gEl); return; }
+    S('circle', { cx, cy, r: 16, class: 'ar-body' }, gEl);
+    if (bad) { S('path', { d: `M${cx - 7} ${cy - 7}L${cx + 7} ${cy + 7}M${cx + 7} ${cy - 7}L${cx - 7} ${cy + 7}`, class: 'ar-x' }, gEl); }
+    else { [-6, 0, 6].forEach(dy => S('line', { x1: cx - 9 + Math.abs(dy) / 2, x2: cx + 9 - Math.abs(dy) / 2, y1: cy + dy, y2: cy + dy, class: 'ar-grill' }, gEl)); }
+    Tx(gEl, cx, cy + 30, bad ? row.estado : fx(row.peso) + ' g', { 'text-anchor': 'middle' });
+    S('title', {}, gEl).textContent = `Arepa #${ri + 1} · ${fx(row.peso)} g · ${row.estado}`;
+  });
+}
+function renderBin() {
+  if (needData('#bExp')) return;
+  const n = bin.n, p = ST.p, q = 1 - p;
+  bin.x = clamp(bin.x, 0, n); bin.a = clamp(bin.a, 0, n); bin.b = clamp(bin.b, 0, n);
+  $('#bExp').innerHTML = expHTML([['Experimento', `Revisar ${n} arepas de la línea`, 'una por una, con reemplazo'], ['Resultado de cada prueba', 'Defectuosa (éxito) o buena (fracaso)', 'éxito = lo que contamos'], ['Variable aleatoria', `X = arepas defectuosas entre ${n}`, `valores 0, 1, …, ${n} (discreta)`], ['Probabilidad de éxito', `p = ${ST.def}/${ST.N} = ${fmt(p, 4)}`, 'sale de tu tabla']]);
+  $('#bN').value = n; $('#bNr').value = n; $('#bType').value = bin.type; ['bX', 'bA', 'bB'].forEach(id => $('#' + id).max = n);
+  $('#bX').value = bin.x; $('#bA').value = bin.a; $('#bB').value = bin.b; $('#bOne').hidden = bin.type === 'bt'; $('#bTwo').hidden = bin.type !== 'bt';
+  $('#bPresets').innerHTML = [[`De ${n} arepas, ¿ninguna defectuosa?`, { type: 'eq', x: 0 }], [`¿Al menos 1 defectuosa?`, { type: 'ge', x: 1 }], [`¿Exactamente 2 defectuosas?`, { type: 'eq', x: Math.min(2, n) }], [`¿Más de 3 defectuosas? (se para la línea)`, { type: 'gt', x: Math.min(3, n) }]].map(([t, o]) => `<button type="button" data-p='${JSON.stringify(o)}'>${t}</button>`).join('');
+  const mu = n * p, v = n * p * q;
+  $('#bParams').innerHTML = [['n', n], ['p', fmt(p, 4)], ['q = 1 − p', fmt(q, 4)], ['E(X) = np', fmt(mu, 4)], ['Var = npq', fmt(v, 4)], ['σ = √(npq)', fmt(Math.sqrt(v), 4)]].map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
+  const ks = binSet(bin.type, n, bin.x, bin.a, bin.b), inSet = new Set(ks), vals = [...Array(n + 1).keys()].map(k => pmf(n, k, p)), prob = sum(ks.map(k => vals[k])), notation = binNot(bin.type, bin.x, bin.a, bin.b);
+  $('#bNot').textContent = notation; $('#bRes').textContent = fmt(prob, 4); $('#bPct').textContent = '= ' + pct(prob);
+  $('#bPict').innerHTML = pictHTML(prob, 'revisiones', kt => `Si revisamos 100 veces ${n} arepas, en <b>${kt}</b> de esas revisiones habrá ${condTxt(bin.type, bin.x, bin.a, bin.b)} defectuosa${(bin.type === 'eq' && bin.x === 1) ? '' : 's'}.`);
+  let dots = null; if (bin.sims.length) { const c = Array(n + 1).fill(0); bin.sims.forEach(s => c[s]++); dots = c.map(x => x / bin.sims.length); }
+  $('#bDotLeg').hidden = !dots;
+  drawBars($('#bChart'), { pick: true, vals, labels: vals.map((_, k) => String(k)), on: vals.map((_, k) => inSet.has(k)), dots, valFmt: dots ? null : v => fmt(v * 100, 1) + '%' });
+  const term = k => `P(X = ${k}) = C(${n}, ${k}) · ${fmt(p, 4)}<sup>${k}</sup> · ${fmt(q, 4)}<sup>${n - k}</sup> = ${fmt(comb(n, k), 0)} · ${small(p ** k)} · ${small(q ** (n - k))} = ${fmt(vals[k], 4)}`;
+  const comp = [...Array(n + 1).keys()].filter(k => !inSet.has(k)), useComp = ks.length > 1 && comp.length < ks.length, list = useComp ? comp : ks, shown = list.length > 6 ? [...list.slice(0, 3), null, list[list.length - 1]] : list;
+  const steps = [{ t: 'Datos del experimento', f: [`Éxito: la arepa sale defectuosa. n = ${n} · p = ${ST.def}/${ST.N} = ${fmt(p, 4)} · q = ${fmt(q, 4)}`] }, { t: 'Fórmula binomial', f: ['P(X = x) = C(n, x) · p<sup>x</sup> · q<sup>n − x</sup>'] }];
+  if (useComp) { steps.push({ t: `Más corto por complemento: ${notation} = 1 − P(X ∈ {${comp.join(', ')}})`, f: shown.map(k => k == null ? '⋮' : term(k)) }); steps.push({ t: 'Restamos de 1', f: [`${notation} = 1 − ${fmt(sum(comp.map(k => vals[k])), 4)} = <b>${fmt(prob, 4)}</b>`] }); }
+  else { steps.push({ t: ks.length > 1 ? 'Calculamos cada término' : 'Reemplazamos', f: ks.length ? shown.map(k => k == null ? '⋮' : term(k)) : ['Ningún valor cumple la condición.'] }); if (ks.length > 1) steps.push({ t: 'Sumamos', f: [`${notation} = ${ks.length > 6 ? 'suma de ' + ks.length + ' términos' : ks.map(k => fmt(vals[k], 4)).join(' + ')} = <b>${fmt(prob, 4)}</b>`] }); }
+  $('#bSteps').innerHTML = stepsHTML(steps); applySteps('bSteps');
+  $('#bCrit').innerHTML = [['a', 'Número fijo de pruebas', `Siempre revisamos n = ${n} arepas.`], ['b', 'Dos resultados', 'Cada arepa sale defectuosa (éxito) o buena (fracaso).'], ['c', 'p constante', `p = ${fmt(p, 4)} en cada arepa, porque se elige con reemplazo de la tabla.`], ['d', 'Pruebas independientes', 'Que una arepa salga mal no cambia la probabilidad de la siguiente.'], ['e', 'Contamos éxitos', `X = cuántas de las ${n} salen defectuosas.`]].map(([l, b, s]) => `<li><span class="cl">${l}</span><div><b>${b}</b>${s}</div></li>`).join('');
+  let acc = 0;
+  $('#bTable').innerHTML = '<thead><tr><th>x</th><th>C(n, x)</th><th>P(X = x)</th><th>P(X ≤ x)</th></tr></thead><tbody>' + vals.map((v, k) => { acc += v; return `<tr${inSet.has(k) ? ' class="on"' : ''}><td>${k}</td><td>${fmt(comb(n, k), 0)}</td><td>${fmt(v, 4)}</td><td>${fmt(Math.min(1, acc), 4)}</td></tr>`; }).join('') + '</tbody>';
+  $('#beltSub').textContent = `Cada vez se sacan ${n} arepas reales de tu tabla (con reemplazo). Las rojas con ✕ son defectuosas. Repite muchas veces: los puntos de la gráfica se acercan a las barras de la fórmula.`;
+  $('#bRun').textContent = `Revisar ${n} arepas`;
+  const xl = bin.last ? bin.last.filter(i => isDef(ROWS[i])).length : null;
+  $('#beltInfo').textContent = xl == null ? 'Sin revisar' : `En esta revisión X = ${xl}`;
+  if (!bin.last) drawBelt(null, false); else drawBelt(bin.last, false);
+  $('#bSimInfo').innerHTML = bin.sims.length ? `Revisiones hechas: <b>${fmt(bin.sims.length, 0)}</b>. Con ${condTxt(bin.type, bin.x, bin.a, bin.b)} defectuosa(s) salieron <b>${pct(bin.sims.filter(s => inSet.has(s)).length / bin.sims.length)}</b> (la fórmula dice ${pct(prob)}). Promedio de defectuosas: ${fmt(mean(bin.sims), 3)} (np = ${fmt(mu, 3)}).` : '';
+}
+
+/* ================= NORMAL ================= */
+const nor = { type: 'lt', a: 110, b: 130, wk: 0, wc: 0, last: null };
+let nMap = null, cMap = null;
+function normCalc(mu, sd, type, a, b) {
+  if (type === 'bt' && a > b) [a, b] = [b, a];
+  const z1 = zRound((a - mu) / sd), z2 = type === 'bt' ? zRound((b - mu) / sd) : null;
+  const prob = type === 'lt' ? tab(z1) : type === 'gt' ? r4(1 - tab(z1)) : r4(tab(z2) - tab(z1));
+  return { a, b, z1, z2, prob, zr1: (a - mu) / sd, zr2: type === 'bt' ? (b - mu) / sd : null };
+}
+const meets = (x, type, a, b) => { const lo = Math.min(a, b), hi = Math.max(a, b); return type === 'lt' ? x < a : type === 'gt' ? x > a : x > lo && x < hi; };
+function initNor() {
+  $('#nType').addEventListener('change', e => { nor.type = e.target.value; nor.wk = nor.wc = 0; renderNor(); });
+  $('#nA').addEventListener('change', e => { nor.a = +e.target.value; nor.wk = nor.wc = 0; renderNor(); });
+  $('#nB').addEventListener('change', e => { nor.b = +e.target.value; nor.wk = nor.wc = 0; renderNor(); });
+  $('#nPresets').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; Object.assign(nor, JSON.parse(b.dataset.p)); nor.wk = nor.wc = 0; renderNor(); });
+  dragOn($('#nChart'), () => nMap, v => { const x = Math.round(v * 2) / 2; if (nor.type === 'bt') { if (Math.abs(x - nor.a) <= Math.abs(x - nor.b)) nor.a = x; else nor.b = x; } else nor.a = x; nor.wk = nor.wc = 0; renderNor(); });
+  const weigh = k => { for (let i = 0; i < k; i++) { const r = ROWS[Math.floor(Math.random() * ROWS.length)]; nor.last = r.peso; nor.wk++; if (meets(r.peso, nor.type, nor.a, nor.b)) nor.wc++; } renderNor(); };
+  $('#w1').addEventListener('click', () => weigh(1)); $('#w100').addEventListener('click', () => weigh(100));
+  $('#wReset').addEventListener('click', () => { nor.wk = nor.wc = 0; nor.last = null; renderNor(); });
+}
+function drawGauge(w) {
+  const svg = $('#gauge'), W = 320, H = 190, cx = 160, cy = 150, R = 118; prep(svg, W, H);
+  const lo = Math.floor(Math.min(SPEC.lie - 10, ST.min) / 5) * 5, hi = Math.ceil(Math.max(SPEC.lse + 10, ST.max) / 5) * 5;
+  const ang = v => Math.PI * (1 - (clamp(v, lo, hi) - lo) / (hi - lo));
+  const pt = (v, r) => [cx + r * Math.cos(ang(v)), cy - r * Math.sin(ang(v))];
+  const arc = (v1, v2, cls) => { const [x1, y1] = pt(v1, R), [x2, y2] = pt(v2, R); S('path', { d: `M${x1} ${y1}A${R} ${R} 0 0 1 ${x2} ${y2}`, fill: 'none', 'stroke-width': 14, class: cls }, svg); };
+  arc(lo, SPEC.lie, 'g-bad'); arc(SPEC.lie, SPEC.lse, 'g-ok'); arc(SPEC.lse, hi, 'g-bad');
+  for (let v = lo; v <= hi; v += 5) { const [x1, y1] = pt(v, R - 11), [x2, y2] = pt(v, R - 20); S('line', { x1, y1, x2, y2, stroke: 'var(--muted)', 'stroke-width': v % 10 ? 1 : 2 }, svg); if (v % 10 === 0) { const [tx, ty] = pt(v, R - 32); Tx(svg, tx, ty + 4, String(v), { 'text-anchor': 'middle' }); } }
+  const deg = w == null ? -90 : 90 - ang(w) * 180 / Math.PI;
+  const nd = S('g', { class: 'needle', style: `transform-origin:${cx}px ${cy}px; transform: rotate(${deg}deg)` }, svg);
+  S('line', { x1: cx, y1: cy, x2: cx, y2: cy - R + 24 }, nd); S('circle', { cx, cy, r: 7, class: 'hub' }, svg);
+  Tx(svg, cx, cy + 34, w == null ? '— g' : fx(w) + ' g', { 'text-anchor': 'middle', class: 'w' });
+}
+function renderNor() {
+  if (needData('#nExp')) return;
+  const mu = ST.mu, sd = ST.s;
+  $('#nExp').innerHTML = expHTML([['Experimento', 'Elegir una arepa al azar y pesarla', ''], ['Variable aleatoria', 'X = peso de la arepa (g)', 'continua: admite decimales'], ['Modelo', `X ~ N(μ = ${fmt(mu)}; σ = ${fmt(sd)})`, 'μ y σ salen de tu tabla'], ['Se calcula', 'Áreas bajo la campana', 'con Z = (X − μ)/σ y la tabla']]);
+  $('#nType').value = nor.type; $('#nA').value = nor.a; $('#nB').value = nor.b; $('#nBWrap').hidden = nor.type !== 'bt';
+  $('#nPresets').innerHTML = [[`¿Que una arepa pese menos de ${fx(SPEC.lie)} g (muy liviana)?`, { type: 'lt', a: SPEC.lie }], [`¿Que pese más de ${fx(SPEC.lse)} g (muy pesada)?`, { type: 'gt', a: SPEC.lse }], [`¿Que esté en norma (entre ${fx(SPEC.lie)} y ${fx(SPEC.lse)} g)?`, { type: 'bt', a: SPEC.lie, b: SPEC.lse }], [`¿Que pese más que el ideal (${fx(SPEC.nom)} g)?`, { type: 'gt', a: SPEC.nom }]].map(([t, o]) => `<button type="button" data-p='${JSON.stringify(o)}'>${t}</button>`).join('');
+  $('#nParams').innerHTML = [['Variable', 'Peso (g)'], ['Tipo', 'Continua'], ['Media μ', fmt(mu)], ['Desviación σ', fmt(sd) + ' (n − 1)'], ['Rango real', `${fx(ST.min)} a ${fx(ST.max)}`], ['±0,5', 'No aplica']].map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
+  const r = normCalc(mu, sd, nor.type, nor.a, nor.b), A = fx(r.a), B = r.b != null ? fx(r.b) : '';
+  const notation = nor.type === 'lt' ? `P(X < ${A})` : nor.type === 'gt' ? `P(X > ${A})` : `P(${A} < X < ${B})`;
+  $('#nNot').textContent = notation + ' en gramos'; $('#nRes').textContent = fmt(r.prob, 4); $('#nPct').textContent = '= ' + pct(r.prob);
+  const cond = nor.type === 'lt' ? `pesan menos de ${A} g` : nor.type === 'gt' ? `pesan más de ${A} g` : `pesan entre ${A} y ${B} g`;
+  const real = ST.w.filter(x => meets(x, nor.type, r.a, r.b ?? r.a)).length;
+  $('#nPict').innerHTML = pictHTML(r.prob, 'arepas', kt => `Según el modelo, de cada 100 arepas <b>${kt}</b> ${cond}. En tu tabla son ${fmt(real / ST.N * 100, 0)} de cada 100.`);
+  const zl = (x, zr, z, lab) => `${lab} = (${fx(x)} − ${fmt(mu)}) / ${fmt(sd)} = ${fmt(zr, 4)} → <b>${fmt(z)}</b>`;
+  const steps = [{ t: 'Planteamos', f: [`X ~ N(${fmt(mu)}; ${fmt(sd)}) · se pide ${notation}`, 'El peso es continuo: se usa su valor directo, sin ±0,5.'] }];
+  if (nor.type === 'bt') { steps.push({ t: 'Estandarizamos (Z a 2 decimales)', f: [zl(r.a, r.zr1, r.z1, 'Z₁'), zl(r.b, r.zr2, r.z2, 'Z₂')] }, { t: 'Tabla Z', f: [`Z₁: ${zRead(r.z1)}${zBtn(r.z1)}`, `Z₂: ${zRead(r.z2)}${zBtn(r.z2)}`] }, { t: 'Restamos áreas', f: [`${notation} = ${fmt(tab(r.z2), 4)} − ${fmt(tab(r.z1), 4)} = <b>${fmt(r.prob, 4)}</b>`] }); useZ('Normal', [r.z1, r.z2]); }
+  else { steps.push({ t: 'Estandarizamos (Z a 2 decimales)', f: [zl(r.a, r.zr1, r.z1, 'Z')] }, { t: 'Tabla Z (área a la izquierda)', f: [zRead(r.z1) + zBtn(r.z1)] }, nor.type === 'lt' ? { t: 'Es el área a la izquierda', f: [`${notation} = <b>${fmt(r.prob, 4)}</b>`] } : { t: 'Pedimos la derecha: complemento', f: [`${notation} = 1 − ${fmt(tab(r.z1), 4)} = <b>${fmt(r.prob, 4)}</b>`] }); useZ('Normal', [r.z1]); }
+  $('#nSteps').innerHTML = stepsHTML(steps); applySteps('nSteps');
+  const diff = r.prob - real / ST.N;
+  $('#nCompare').innerHTML = `<div><span>Modelo normal</span><b>${pct(r.prob)}</b><small>${fmt(r.prob * ST.N, 1)} de ${ST.N} esperadas</small></div><div><span>Tu tabla</span><b>${pct(real / ST.N)}</b><small>${real} de ${ST.N} arepas</small></div><div><span>Diferencia</span><b>${(diff >= 0 ? '+' : '−') + fmt(Math.abs(diff) * 100, 2)} pts</b><small>${Math.abs(diff) < 0.03 ? 'el modelo se ajusta bien' : diff > 0 ? 'el modelo sobreestima' : 'el modelo subestima'}</small></div>`;
+  nMap = drawNormal($('#nChart'), { handles: true, mu, sd, zone: [SPEC.lie, SPEC.lse], a: nor.type === 'gt' || nor.type === 'bt' ? r.a : -Infinity, b: nor.type === 'lt' ? r.a : nor.type === 'bt' ? r.b : Infinity, fx: v => fmt(v, 1), markFx: v => fx(v) + ' g', zRow: true, H: 290 });
+  const lo = Math.floor(ST.min / 2) * 2, hi = Math.ceil(ST.max / 2) * 2 + 2, bars = [];
+  for (let x = lo; x < hi; x += 2) bars.push({ x0: x, x1: x + 2, h: ST.w.filter(y => y >= x && y < x + 2).length / (ST.N * 2) });
+  drawNormal($('#nHist'), { mu, sd, bars, barClass: 'bar-t', fx: v => fmt(v, 1), marks: false, H: 240 });
+  const rows = [1, 2, 3].map(k => { const a = mu - k * sd, b = mu + k * sd, c = ST.w.filter(x => x >= a && x <= b).length; return { k, a, b, m: Phi(k) - Phi(-k), c }; });
+  $('#nRule').innerHTML = '<thead><tr><th>Intervalo</th><th>Desde</th><th>Hasta</th><th>Normal</th><th>Tu tabla</th></tr></thead><tbody>' + rows.map(x => `<tr><td class="txt">μ ± ${x.k}σ</td><td>${fmt(x.a, 1)}</td><td>${fmt(x.b, 1)}</td><td>${pct(x.m)}</td><td>${pct(x.c / ST.N, 1)} (${x.c})</td></tr>`).join('') + '</tbody>';
+  $('#nRuleNote').textContent = `El ${pct(rows[0].c / ST.N, 1)} de tus arepas está a una desviación de la media (la regla dice 68,27 %). Si los porcentajes se parecen, el modelo normal es razonable.`;
+  drawGauge(nor.last);
+  $('#wStats').innerHTML = `<div><span>Pesadas</span><b>${nor.wk}</b><small>arepas reales de tu tabla</small></div><div><span>Cumplen ${notation}</span><b>${nor.wk ? pct(nor.wc / nor.wk, 1) : '—'}</b><small>${nor.wc} de ${nor.wk}</small></div><div><span>El modelo dice</span><b>${pct(r.prob, 1)}</b><small>con más pesadas se acercan</small></div>`;
+  renderAprox();
+}
+const apx = { n: 100, type: 'le', x: 5, a: 4, b: 10 };
+function corr(type, x, a, b) { const lo = Math.min(a, b), hi = Math.max(a, b); return { eq: { lo: x - 0.5, hi: x + 0.5, txt: `P(${fx(x - 0.5)} ≤ Y ≤ ${fx(x + 0.5)})`, why: `el ${x} ocupa de ${fx(x - 0.5)} a ${fx(x + 0.5)}` }, ge: { lo: x - 0.5, hi: Infinity, txt: `P(Y > ${fx(x - 0.5)})`, why: `“por lo menos ${x}” incluye el ${x}: se resta 0,5` }, gt: { lo: x + 0.5, hi: Infinity, txt: `P(Y > ${fx(x + 0.5)})`, why: `“más de ${x}” empieza en ${x + 1}: se suma 0,5` }, le: { lo: -Infinity, hi: x + 0.5, txt: `P(Y ≤ ${fx(x + 0.5)})`, why: `“como máximo ${x}” incluye el ${x}: se suma 0,5` }, lt: { lo: -Infinity, hi: x - 0.5, txt: `P(Y < ${fx(x - 0.5)})`, why: `“menos de ${x}” termina en ${x - 1}: se resta 0,5` }, bt: { lo: lo - 0.5, hi: hi + 0.5, txt: `P(${fx(lo - 0.5)} ≤ Y ≤ ${fx(hi + 0.5)})`, why: 'se abre medio punto a cada lado' } }[type]; }
+function apxCalc(p, n, type, x, a, b) { const q = 1 - p, mu = n * p, sd = Math.sqrt(n * p * q), c = corr(type, x, a, b); const z1 = isFinite(c.lo) ? zRound((c.lo - mu) / sd) : null, z2 = isFinite(c.hi) ? zRound((c.hi - mu) / sd) : null; const F1 = z1 == null ? 0 : tab(z1), F2 = z2 == null ? 1 : tab(z2); return { q, mu, sd, c, z1, z2, F1, F2, prob: r4(F2 - F1), exact: binProb(p, n, type, x, a, b) }; }
+function initAprox() {
+  const setN = v => { apx.n = clamp(Math.round(+v || 10), 10, 400); renderAprox(); };
+  $('#aN').addEventListener('change', e => setN(e.target.value)); $('#aNr').addEventListener('input', e => setN(e.target.value));
+  $('#aType').addEventListener('change', e => { apx.type = e.target.value; renderAprox(); });
+  [['aX', 'x'], ['aA', 'a'], ['aB', 'b']].forEach(([id, k]) => $('#' + id).addEventListener('change', e => { apx[k] = clamp(Math.round(+e.target.value || 0), 0, apx.n); renderAprox(); }));
+}
+function renderAprox() {
+  const n = apx.n, p = ST.p; apx.x = clamp(apx.x, 0, n); apx.a = clamp(apx.a, 0, n); apx.b = clamp(apx.b, 0, n);
+  $('#aN').value = n; $('#aNr').value = n; $('#aType').value = apx.type; $('#aX').value = apx.x; $('#aA').value = apx.a; $('#aB').value = apx.b;
+  $('#aOne').hidden = apx.type === 'bt'; $('#aTwo').hidden = apx.type !== 'bt';
+  const np = n * p, nq = n * (1 - p), ok = np >= 5 && nq >= 5;
+  $('#aCond').innerHTML = `<p class="note ${ok ? '' : 'warn'}">p = ${fmt(p, 4)} (de tu tabla). np = ${fmt(np, 2)} y nq = ${fmt(nq, 2)}. ${ok ? 'Ambos ≥ 5: se puede aproximar.' : 'Alguno es menor que 5: la aproximación no es confiable; aumenta n.'}</p>`;
+  if (p <= 0 || p >= 1) { $('#aCompare').innerHTML = ''; $('#aSteps').innerHTML = ''; prep($('#aChart'), 640, 40); return; }
+  const r = apxCalc(p, n, apx.type, apx.x, apx.a, apx.b), notation = binNot(apx.type, apx.x, apx.a, apx.b);
+  $('#aCompare').innerHTML = `<div><span>Aproximación normal</span><b>${fmt(r.prob, 4)}</b><small>${pct(r.prob)}</small></div><div><span>Binomial exacta</span><b>${fmt(r.exact, 4)}</b><small>${pct(r.exact)}</small></div><div><span>Diferencia</span><b>${fmt(Math.abs(r.prob - r.exact) * 100, 2)} pts</b><small>${notation}</small></div>`;
+  const zs = [], fl = [], zline = (v, z, lab) => `${lab} = (${fx(v)} − ${fmt(r.mu, 4)}) / ${fmt(r.sd, 4)} = ${fmt((v - r.mu) / r.sd, 4)} → <b>${fmt(z)}</b>`;
+  if (r.z1 != null) { fl.push(zline(r.c.lo, r.z1, r.z2 != null ? 'Z₁' : 'Z')); zs.push(r.z1); }
+  if (r.z2 != null) { fl.push(zline(r.c.hi, r.z2, r.z1 != null ? 'Z₂' : 'Z')); zs.push(r.z2); }
+  const fin = r.z1 != null && r.z2 != null ? `${fmt(r.F2, 4)} − ${fmt(r.F1, 4)}` : r.z1 != null ? `1 − ${fmt(r.F1, 4)}` : `Φ(${fmt(r.z2)})`;
+  $('#aSteps').innerHTML = stepsHTML([{ t: 'Media y desviación', f: [`μ = np = ${n} · ${fmt(p, 4)} = ${fmt(r.mu, 4)}`, `σ = √(npq) = ${fmt(r.sd, 4)}`] }, { t: 'Corrección ±0,5', f: [`${notation} ≈ ${r.c.txt}`, `Porque ${r.c.why}.`] }, { t: 'Estandarizamos', f: fl }, { t: 'Tabla Z', f: zs.map(z => zRead(z) + zBtn(z)) }, { t: 'Resultado', f: [`${r.c.txt} = ${fin} = <b>${fmt(r.prob, 4)}</b>`] }]);
+  applySteps('aSteps'); useZ('Aproximación', zs);
+  const k0 = Math.max(0, Math.floor(r.mu - 4 * r.sd)), k1 = Math.min(n, Math.ceil(r.mu + 4 * r.sd)), ks = []; for (let k = k0; k <= k1; k++) ks.push(k);
+  const inSet = new Set(binSet(apx.type, n, apx.x, apx.a, apx.b));
+  drawBars($('#aChart'), { vals: ks.map(k => pmf(n, k, p)), labels: ks.map(String), on: ks.map(k => inSet.has(k)), k0, curve: { mu: r.mu, sd: r.sd }, shade: [r.c.lo, r.c.hi], H: 240 });
+}
+
+/* ================= MUESTRAL ================= */
+const m1 = { ids: [0, 1, 2, 3, 4], n: 2, rep: false };
+const tl = { n: 36, fpc: true, touched: false, means: [], acc: 0, last: null, rA: null, rB: null };
+const mc = { type: 'lt', a: null, b: null };
+let playT = null;
+function stopPlay() { if (playT) { clearInterval(playT); playT = null; } const b = $('#tPlay'); if (b) b.textContent = '▶ Reproducir'; }
+const combos = (arr, k) => { const out = [], rec = (s, cur) => { if (cur.length === k) { out.push(cur.slice()); return; } for (let i = s; i < arr.length; i++) { cur.push(arr[i]); rec(i + 1, cur); cur.pop(); } }; rec(0, []); return out; };
+const tuples = (arr, k) => { let out = [[]]; for (let j = 0; j < k; j++) out = out.flatMap(t => arr.map(x => [...t, x])); return out; };
+const seX = (n, fpc) => ST.sp / Math.sqrt(n) * (fpc ? Math.sqrt((ST.N - n) / (ST.N - 1)) : 1);
+function initMue() {
+  $('#m1N').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { m1.n = +b.dataset.n; renderM1(); } });
+  $('#m1Rep').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { m1.rep = b.dataset.r === '1'; renderM1(); } });
+  $('#m1New').addEventListener('click', () => { const s = [...ROWS.keys()]; for (let i = 0; i < 5; i++) { const j = i + Math.floor(Math.random() * (s.length - i)); [s[i], s[j]] = [s[j], s[i]]; } m1.ids = s.slice(0, 5); renderM1(); });
+  const setN = v => { stopPlay(); tl.n = clamp(Math.round(+v || 2), 2, Math.min(100, ST.N - 1)); if (!tl.touched) tl.fpc = tl.n / ST.N > 0.05; tl.means = []; tl.acc = 0; tl.last = null; renderTLC(); };
+  $('#tN').addEventListener('change', e => setN(e.target.value)); $('#tNr').addEventListener('input', e => setN(e.target.value));
+  $('#tFpc').addEventListener('change', e => { tl.fpc = e.target.checked; tl.touched = true; renderTLC(); });
+  $('#rA').addEventListener('change', e => { tl.rA = +e.target.value; tl.acc = tl.means.filter(m => m >= Math.min(tl.rA, tl.rB) && m <= Math.max(tl.rA, tl.rB)).length; renderTLC(); });
+  $('#rB').addEventListener('change', e => { tl.rB = +e.target.value; tl.acc = tl.means.filter(m => m >= Math.min(tl.rA, tl.rB) && m <= Math.max(tl.rA, tl.rB)).length; renderTLC(); });
+  const take = k => { const N = ROWS.length, n = Math.min(tl.n, N); for (let t = 0; t < k; t++) { const s = [...Array(N).keys()]; for (let i = 0; i < n; i++) { const j = i + Math.floor(Math.random() * (N - i)); [s[i], s[j]] = [s[j], s[i]]; } const mv = mean(s.slice(0, n).map(i => ROWS[i].peso)); tl.means.push(mv); if (mv >= Math.min(tl.rA, tl.rB) && mv <= Math.max(tl.rA, tl.rB)) tl.acc++; tl.last = mv; } renderTLC(); };
+  $('#tS1').addEventListener('click', () => take(1)); $('#tS1000').addEventListener('click', () => take(1000));
+  $('#tReset').addEventListener('click', () => { stopPlay(); tl.means = []; tl.acc = 0; tl.last = null; renderTLC(); });
+  $('#tPlay').addEventListener('click', () => { if (playT) { stopPlay(); return; } if (tl.means.length >= 1000) { tl.means = []; tl.acc = 0; } $('#tPlay').textContent = '❚❚ Pausar'; playT = setInterval(() => { take(tl.means.length < 30 ? 1 : 10); if (tl.means.length >= 1000) stopPlay(); }, RM ? 30 : 110); });
+  $('#cType').addEventListener('change', e => { mc.type = e.target.value; renderCalc(); });
+  $('#cA').addEventListener('change', e => { mc.a = +e.target.value; renderCalc(); });
+  $('#cB').addEventListener('change', e => { mc.b = +e.target.value; renderCalc(); });
+  $('#cPresets').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; Object.assign(mc, JSON.parse(b.dataset.p)); renderCalc(); });
+  dragOn($('#cChart'), () => cMap, v => { const x = Math.round(clamp(v, cMap.xmin, cMap.xmax) * 10) / 10; if (mc.type === 'bt') { if (Math.abs(x - mc.a) <= Math.abs(x - mc.b)) mc.a = x; else mc.b = x; } else mc.a = x; renderCalc(); });
+}
+function renderMue() {
+  if (needData('#mExp')) return;
+  if (tl.rA == null) { tl.rA = SPEC.nom - 2; tl.rB = SPEC.nom + 2; }
+  if (mc.a == null) { mc.a = SPEC.nom - 2; mc.b = SPEC.nom + 2; }
+  tl.n = clamp(tl.n, 2, Math.max(2, ST.N - 1)); if (!tl.touched) tl.fpc = tl.n / ST.N > 0.05;
+  m1.ids = m1.ids.filter(i => i < ROWS.length); while (m1.ids.length < 5) m1.ids.push(m1.ids.length);
+  $('#mExp').innerHTML = expHTML([['Experimento', `Tomar un lote de ${tl.n} arepas y promediar su peso`, 'sin reposición'], ['Variable aleatoria', 'x̄ = peso promedio del lote', 'cambia de lote en lote'], ['Población', `Las ${ST.N} arepas de tu tabla`, `μ = ${fmt(ST.mu)} g · σ = ${fmt(ST.sp)} g (entre N)`], ['Se calcula', 'P(x̄ en un rango)', 'con Z = (x̄ − μ)/σ<sub>x̄</sub>']]);
+  renderM1(); renderTLC();
+}
+function renderM1() {
+  const n = m1.n, xs = m1.ids.map(i => ROWS[i].peso), Nn = 5;
+  $$('#m1N button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.n === n)); $$('#m1Rep button').forEach(b => b.setAttribute('aria-pressed', (b.dataset.r === '1') === m1.rep));
+  const mu = mean(xs), sg = sdP(xs);
+  $('#m1Pop').innerHTML = '<thead><tr><th>Elemento</th><th>Arepa</th><th>Peso (g)</th></tr></thead><tbody>' + m1.ids.map((i, k) => `<tr><td class="txt">X<sub>${k + 1}</sub></td><td>#${i + 1}</td><td>${fx(ROWS[i].peso)}</td></tr>`).join('') + '</tbody>';
+  $('#m1Mu').innerHTML = `μ = ${fmt(mu, 2)} g · σ = ${fmt(sg, 4)} g (población de 5: se divide entre N = 5)`;
+  const samples = m1.rep ? tuples(xs, n) : combos(xs, n), means = samples.map(mean);
+  $('#m1M').innerHTML = m1.rep ? `Con reposición: M = N<sup>n</sup> = 5<sup>${n}</sup> = <b>${samples.length}</b> muestras` : `Sin reposición: M = C(5, ${n}) = <b>${samples.length}</b> muestras`;
+  $('#m1List').innerHTML = samples.map(s => `<div><span>(${s.map(fx).join('; ')})</span><b>${fmt(mean(s), 2)}</b></div>`).join('');
+  const lo = Math.floor(Math.min(...means)), hi = Math.ceil(Math.max(...means)) + 1, bw = Math.max(0.5, niceStep(hi - lo, 10)), bins = [];
+  for (let x = lo; x < hi; x += bw) bins.push({ x, c: means.filter(m => m >= x && m < x + bw).length });
+  drawBars($('#m1Chart'), { vals: bins.map(b => b.c / means.length), labels: bins.map(b => fmt(b.x, 1)), rotate: bins.length > 12, barClass: 'bar-t', H: 200 });
+  const sF = m1.rep ? sg / Math.sqrt(n) : sg / Math.sqrt(n) * Math.sqrt((Nn - n) / (Nn - 1));
+  $('#m1Check').innerHTML = `<thead><tr><th>Medida</th><th>Con las ${samples.length} medias</th><th>Con la fórmula</th></tr></thead><tbody><tr><td class="txt">μ<sub>x̄</sub></td><td>${fmt(mean(means), 4)}</td><td>μ = ${fmt(mu, 4)} ✓</td></tr><tr><td class="txt">σ<sub>x̄</sub></td><td>${fmt(sdP(means), 4)}</td><td>${m1.rep ? 'σ/√n' : '(σ/√n)·√[(N − n)/(N − 1)]'} = ${fmt(sF, 4)} ✓</td></tr></tbody>`;
+}
+function renderTLC() {
+  const n = tl.n, se = seX(n, tl.fpc), mu = ST.mu, lo = Math.min(tl.rA, tl.rB), hi = Math.max(tl.rA, tl.rB);
+  $('#tN').value = n; $('#tNr').value = n; $('#tNr').max = Math.min(100, ST.N - 1); $('#tFpc').checked = tl.fpc; $('#rA').value = tl.rA; $('#rB').value = tl.rB;
+  $('#tFpcWhy').textContent = `(n/N = ${n}/${ST.N} = ${pct(n / ST.N, 1)}${n / ST.N > 0.05 ? ', mayor que 5 %' : ', menor que 5 %'})`;
+  const pb = []; const plo = Math.floor(ST.min / 2) * 2, phi = Math.ceil(ST.max / 2) * 2 + 2; for (let x = plo; x < phi; x += 2) pb.push({ x0: x, x1: x + 2, h: ST.w.filter(y => y >= x && y < x + 2).length / (ST.N * 2) });
+  drawNormal($('#tPop'), { mu, sd: ST.sp, bars: pb, barClass: 'bar', noCurve: true, xmin: plo, xmax: phi, marks: false, fx: v => fmt(v, 0), ticks: niceTicks(plo, phi, 6), H: 170, vline: tl.last });
+  const s1 = ST.sp / Math.sqrt(n), xlo = mu - 4.4 * s1, xhi = mu + 4.4 * s1, nb = 32, w = (xhi - xlo) / nb, cnt = Array(nb).fill(0);
+  tl.means.forEach(v => { const k = Math.floor((v - xlo) / w); if (k >= 0 && k < nb) cnt[k]++; });
+  drawNormal($('#tChart'), { mu, sd: se, zone: [lo, hi], bars: tl.means.length ? cnt.map((c, k) => ({ x0: xlo + k * w, x1: xlo + (k + 1) * w, h: c / (tl.means.length * w) })) : null, barClass: 'bar-t', xmin: xlo, xmax: xhi, marks: false, fx: v => fmt(v, 1), H: 260 });
+  const theo = normCalc(mu, se, 'bt', lo, hi).prob, K = tl.means.length;
+  $('#tStats').innerHTML = `<div><span>Lotes revisados</span><b>${fmt(K, 0)}</b><small>de ${n} arepas cada uno</small></div><div><span>Aceptados</span><b>${K ? pct(tl.acc / K, 1) : '—'}</b><small>la teoría dice ${pct(theo, 1)}</small></div><div><span>Desv. de los promedios</span><b>${K > 1 ? fmt(sdP(tl.means)) : '—'}</b><small>teórica σ<sub>x̄</sub> = ${fmt(se)}</small></div>`;
+  $('#tLast').innerHTML = tl.last == null ? '<span class="pill co">Aún no hay lotes</span>' : `<span class="pill co">Último lote: x̄ = ${fmt(tl.last, 2)} g</span><span class="pill ${tl.last >= lo && tl.last <= hi ? '' : 'bad'}">${tl.last >= lo && tl.last <= hi ? '✓ Lote aceptado' : '✕ Lote rechazado'}</span>`;
+  $('#tNote').innerHTML = `Una arepa sola varía con σ = ${fmt(ST.sp)} g; el promedio de ${n} varía con σ<sub>x̄</sub> = ${fmt(se)} g, unas <b>${fmt(ST.sp / se, 1)} veces menos</b>. Por eso los promedios se amontonan cerca de μ y forman una campana (teorema del límite central).`;
+  renderCalc();
+}
+function renderCalc() {
+  if (!ST.ok) return;
+  const n = tl.n, s1 = ST.sp / Math.sqrt(n), f = Math.sqrt((ST.N - n) / (ST.N - 1)), se = r4(tl.fpc ? s1 * f : s1), mu = ST.mu;
+  $('#cType').value = mc.type; $('#cA').value = mc.a; $('#cB').value = mc.b; $('#cBWrap').hidden = mc.type !== 'bt';
+  const A0 = SPEC.nom - 2, B0 = SPEC.nom + 2;
+  $('#cPresets').innerHTML = [[`Lote de ${n}: ¿promedio menor que ${fx(A0)} g? (se rechaza por liviano)`, { type: 'lt', a: A0 }], [`¿Promedio mayor que ${fx(B0)} g? (se gasta más masa)`, { type: 'gt', a: B0 }], [`¿Promedio entre ${fx(A0)} y ${fx(B0)} g? (lote aceptado)`, { type: 'bt', a: A0, b: B0 }]].map(([t, o]) => `<button type="button" data-p='${JSON.stringify(o)}'>${t}</button>`).join('');
+  $('#cParams').innerHTML = [['N (población)', ST.N], ['n (lote)', n], ['μ', fmt(mu)], ['σ (entre N)', fmt(ST.sp)], ['Factor', tl.fpc ? fmt(f, 4) : 'no se aplica'], ['σ<sub>x̄</sub>', fmt(se, 4)]].map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
+  const r = normCalc(mu, se, mc.type, mc.a, mc.b), A = fx(r.a), B = r.b != null ? fx(r.b) : '';
+  const notation = mc.type === 'lt' ? `P(x̄ < ${A})` : mc.type === 'gt' ? `P(x̄ > ${A})` : `P(${A} < x̄ < ${B})`;
+  $('#cNot').textContent = notation; $('#cRes').textContent = fmt(r.prob, 4); $('#cPct').textContent = '= ' + pct(r.prob);
+  const cond = mc.type === 'lt' ? `menor que ${A} g` : mc.type === 'gt' ? `mayor que ${A} g` : `entre ${A} y ${B} g`;
+  $('#cPict').innerHTML = pictHTML(r.prob, 'lotes', kt => `De cada 100 lotes de ${n} arepas, en <b>${kt}</b> el peso promedio sería ${cond}.`);
+  const zl = (x, zr, z, lab) => `${lab} = (${fx(x)} − ${fmt(mu)}) / ${fmt(se, 4)} = ${fmt(zr, 4)} → <b>${fmt(z)}</b>`;
+  const steps = [{ t: 'Media de los promedios', f: [`μ<sub>x̄</sub> = μ = ${fmt(mu)} g`] }, { t: tl.fpc ? 'Error estándar con factor (n/N > 5 %)' : 'Error estándar', f: tl.fpc ? [`σ<sub>x̄</sub> = (σ/√n)·√[(N − n)/(N − 1)] = (${fmt(ST.sp)}/√${n})·√[(${ST.N} − ${n})/(${ST.N} − 1)]`, `= ${fmt(s1, 4)} · ${fmt(f, 4)} = ${fmt(se, 4)}`] : [`σ<sub>x̄</sub> = σ/√n = ${fmt(ST.sp)}/√${n} = ${fmt(se, 4)}`] }];
+  if (mc.type === 'bt') { steps.push({ t: 'Estandarizamos', f: [zl(r.a, r.zr1, r.z1, 'Z₁'), zl(r.b, r.zr2, r.z2, 'Z₂')] }, { t: 'Tabla Z y resta', f: [zRead(r.z1) + zBtn(r.z1), zRead(r.z2) + zBtn(r.z2), `${notation} = ${fmt(tab(r.z2), 4)} − ${fmt(tab(r.z1), 4)} = <b>${fmt(r.prob, 4)}</b>`] }); useZ('Muestral', [r.z1, r.z2]); }
+  else { steps.push({ t: 'Estandarizamos', f: [zl(r.a, r.zr1, r.z1, 'Z')] }, { t: 'Tabla Z', f: [zRead(r.z1) + zBtn(r.z1), mc.type === 'lt' ? `${notation} = <b>${fmt(r.prob, 4)}</b>` : `${notation} = 1 − ${fmt(tab(r.z1), 4)} = <b>${fmt(r.prob, 4)}</b>`] }); useZ('Muestral', [r.z1]); }
+  $('#cSteps').innerHTML = stepsHTML(steps); applySteps('cSteps');
+  const lo = mu - 3.8 * ST.sp, hi = mu + 3.8 * ST.sp, ends = [mc.a, mc.type === 'bt' ? mc.b : mc.a];
+  cMap = drawNormal($('#cChart'), { handles: true, mu, sd: se, xmin: Math.max(lo, Math.min(mu - 4.5 * se, Math.min(...ends) - se)), xmax: Math.min(hi, Math.max(mu + 4.5 * se, Math.max(...ends) + se)), curve2: { mu, sd: ST.sp }, a: mc.type === 'lt' ? -Infinity : r.a, b: mc.type === 'gt' ? Infinity : (mc.type === 'bt' ? r.b : r.a), fx: v => fmt(v, 1), markFx: v => fx(r2(v)) + ' g', zRow: true, H: 280 });
+}
+
+/* ================= TABLA Z ================= */
+const zs = { z: 1.5, mode: 'izq', negZero: false };
+function zArea(z, mode) { const F = tab(z); return mode === 'izq' ? F : mode === 'der' ? r4(1 - F) : mode === 'cero' ? r4(Math.abs(F - 0.5)) : r4(tab(Math.abs(z)) - tab(-Math.abs(z))); }
+function buildZ() {
+  const cols = [...Array(10).keys()].map(c => c / 100);
+  const mk = neg => { let h = `<caption>${neg ? 'Z negativos' : 'Z positivos'}</caption><thead><tr><th>z</th>${cols.map((c, j) => `<th data-c="${j}">${fmt(c, 2)}</th>`).join('')}</tr></thead><tbody>`; const rows = [...Array(35).keys()].map(r => r / 10); if (neg) rows.reverse(); rows.forEach(rw => { h += `<tr><th data-r="${neg ? 'n' : 'p'}${Math.round(rw * 10)}">${neg ? '−' : ''}${fmt(rw, 1)}</th>`; cols.forEach((c, j) => { const z = (neg ? -1 : 1) * Math.round((rw + c) * 100) / 100; h += `<td data-z="${z}" data-k="${neg ? 'n' : 'p'}${Math.round(rw * 10)}_${j}">${fmt(tab(z), 4)}</td>`; }); h += '</tr>'; }); return h + '</tbody>'; };
+  $('#ztNeg').innerHTML = mk(true); $('#ztPos').innerHTML = mk(false);
+  ['#ztNeg', '#ztPos'].forEach(id => $(id).addEventListener('click', e => { const td = e.target.closest('td[data-z]'); if (!td) return; const z = +td.dataset.z; setZ(id === '#ztNeg' && z === 0 ? -0.001 : z, true); }));
+}
+function setZ(z, scroll) { zs.z = clamp(zRound(z) || 0, -3.49, 3.49); zs.negZero = z < 0 && zs.z === 0; renderZ(scroll); }
+let zMap = null;
+function initZ() {
+  buildZ();
+  $('#zR').addEventListener('input', e => setZ(+e.target.value));
+  $('#zIn').addEventListener('change', e => setZ(+String(e.target.value).replace(',', '.')));
+  $('#zMode').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { zs.mode = b.dataset.m; renderZ(); } });
+  const find = () => { const A = +String($('#zArea').value).replace(',', '.'); if (!(A > 0 && A < 1)) { $('#zFound').textContent = 'Escribe un área entre 0 y 1, por ejemplo 0,95.'; return; } let best = 0, bd = 9; for (let k = -349; k <= 349; k++) { const d = Math.abs(tab(k / 100) - A); if (d < bd - 1e-12) { bd = d; best = k / 100; } } zs.mode = 'izq'; setZ(best, true); $('#zFound').innerHTML = `El valor más cercano es Φ(${fmt(best)}) = ${fmt(tab(best), 4)} → <b>z ≈ ${fmt(best)}</b>.`; };
+  $('#zFind').addEventListener('click', find); $('#zArea').addEventListener('keydown', e => { if (e.key === 'Enter') find(); });
+  dragOn($('#zChart'), () => zMap, v => setZ(v)); $('#zChart').style.touchAction = 'none';
+  $('#zUsed').addEventListener('click', e => { const b = e.target.closest('[data-z]'); if (b) setZ(+b.dataset.z); });
+}
+function renderZ(scroll) {
+  const z = zs.z, mode = zs.mode, area = zArea(z, mode), F = tab(z), Z = fmt(z), az = fmt(Math.abs(z));
+  $('#zR').value = z; $('#zIn').value = z.toFixed(2); $$('#zMode button').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === mode));
+  $('#zNot').textContent = { izq: `P(Z < ${Z})`, der: `P(Z > ${Z})`, cero: z >= 0 ? `P(0 < Z < ${Z})` : `P(${Z} < Z < 0)`, centro: `P(−${az} < Z < ${az})` }[mode];
+  $('#zRes').textContent = fmt(area, 4); $('#zPct').textContent = '= ' + pct(area);
+  const { neg, row, col } = zParts(z), ng = neg || zs.negZero;
+  $('#zRead').innerHTML = [`Fila <b>${ng ? '−' : ''}${fmt(row, 1)}</b> (parte entera y primer decimal).`, `Columna <b>${fmt(col, 2)}</b> (segundo decimal).`, `Cruce: Φ(${Z}) = <b>${fmt(F, 4)}</b>, área a la izquierda.`, { izq: 'La tabla da directamente esa área.', der: `Derecha = 1 − ${fmt(F, 4)} = ${fmt(area, 4)}.`, cero: `Entre 0 y z = |${fmt(F, 4)} − 0,5000| = ${fmt(area, 4)}.`, centro: `Entre −z y z = ${fmt(tab(Math.abs(z)), 4)} − ${fmt(tab(-Math.abs(z)), 4)} = ${fmt(area, 4)}.` }[mode]].map((t, i) => `<div><i>${i + 1}</i><span>${t}</span></div>`).join('');
+  const sh = { izq: [-Infinity, z], der: [z, Infinity], cero: [Math.min(0, z), Math.max(0, z)], centro: [-Math.abs(z), Math.abs(z)] }[mode];
+  zMap = drawNormal($('#zChart'), { mu: 0, sd: 1, xmin: -3.6, xmax: 3.6, a: sh[0], b: sh[1], fx: v => fmt(v, 0), markFx: v => 'z = ' + fmt(v), H: 280, ticks: [-3, -2, -1, 0, 1, 2, 3].map(v => ({ v })) });
+  S('circle', { cx: zMap.X(z), cy: zMap.Y(pdf(z, 0, 1)), r: 9, class: 'handle' }, $('#zChart'));
+  $('#zNote').textContent = mode === 'cero' ? 'Algunas tablas dan el área entre 0 y z (Z = 1,5 → 0,4332). Con la tabla acumulada se obtiene restando 0,5000.' : 'Arrastra el punto o usa el deslizador para mover Z.';
+  $$('.zt .rh, .zt .ch, .zt .hit').forEach(el => el.classList.remove('rh', 'ch', 'hit'));
+  const tbl = $(ng ? '#ztNeg' : '#ztPos'), tag = (ng ? 'n' : 'p') + Math.round(row * 10), j = Math.round(col * 100);
+  const rt = $(`th[data-r="${tag}"]`, tbl); if (rt) { rt.classList.add('rh'); $$('td', rt.parentElement).forEach(td => td.classList.add('rh')); }
+  const ct = $(`th[data-c="${j}"]`, tbl); if (ct) { ct.classList.add('ch'); $$(`td[data-k$="_${j}"]`, tbl).forEach(td => td.classList.add('ch')); }
+  const hit = $(`td[data-k="${tag}_${j}"]`, tbl); if (hit) { hit.classList.add('hit'); if (scroll && !$('#v-tabla-z').hidden) hit.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: RM ? 'auto' : 'smooth' }); }
+  const chips = []; USED.forEach((arr, src) => arr.forEach(zz => chips.push(`<button type="button" class="chip" data-z="${zz}">${fmt(zz)}<small>${src}</small></button>`)));
+  $('#zUsed').innerHTML = chips.join('') || '<span class="sub">Aún no hay cálculos.</span>';
+  $$('.zt td.used').forEach(td => td.classList.remove('used'));
+  USED.forEach(arr => arr.forEach(zz => { const q = zParts(zz), td = $(`${q.neg ? '#ztNeg' : '#ztPos'} td[data-k="${q.neg ? 'n' : 'p'}${Math.round(q.row * 10)}_${Math.round(q.col * 100)}"]`); if (td) td.classList.add('used'); }));
+}
+
+/* ================= RESUMEN ================= */
+function renderRes() {
+  if (needData('#kTable')) return;
+  const p = ST.p, b0 = pmf(10, 0, p), b1 = 1 - b0, inN = normCalc(ST.mu, ST.s, 'bt', SPEC.lie, SPEC.lse).prob, inReal = ST.inS / ST.N;
+  const ap = apxCalc(p, 100, 'le', 5, 0, 0), n = 36, se = seX(n, n / ST.N > 0.05), acc = normCalc(ST.mu, se, 'bt', SPEC.nom - 2, SPEC.nom + 2).prob;
+  $('#kTable').innerHTML = `<thead><tr><th>Experimento</th><th>Variable</th><th>Pregunta</th><th>Resultado</th><th>Condición</th></tr></thead><tbody>
+    <tr><td class="txt"><b>Binomial</b>: revisar 10 arepas</td><td class="txt">X = defectuosas (discreta)</td><td class="txt">¿Al menos 1 defectuosa?</td><td>${pct(b1)}</td><td class="txt">n fijo, p = ${fmt(p, 4)} constante</td></tr>
+    <tr><td class="txt"><b>Aproximación</b>: revisar 100</td><td class="txt">X = defectuosas</td><td class="txt">¿Como máximo 5?</td><td>${p > 0 && p < 1 ? `${pct(ap.prob)} (exacta ${pct(ap.exact)})` : '—'}</td><td class="txt">np = ${fmt(100 * p, 1)} ≥ 5, corrección ±0,5</td></tr>
+    <tr><td class="txt"><b>Normal</b>: pesar 1 arepa</td><td class="txt">X = peso (continua)</td><td class="txt">¿Está en norma (${fx(SPEC.lie)}–${fx(SPEC.lse)} g)?</td><td>${pct(inN)} (tabla ${pct(inReal, 1)})</td><td class="txt">μ = ${fmt(ST.mu)}, σ = ${fmt(ST.s)}</td></tr>
+    <tr><td class="txt"><b>Muestral</b>: lote de 36</td><td class="txt">x̄ = peso promedio</td><td class="txt">¿Se acepta (${fx(SPEC.nom - 2)}–${fx(SPEC.nom + 2)} g)?</td><td>${pct(acc)}</td><td class="txt">n > 30 (TLC), factor si n/N > 5 %</td></tr></tbody>`;
+  $('#kDec').innerHTML = [[pct(b1), 'Revisar el horno', `En 1 de cada ${b1 > 0 ? Math.max(1, Math.round(1 / b1)) : '∞'} revisiones de 10 arepas aparece al menos una defectuosa. Si p baja, este número baja.`], [pct(1 - inN), 'Ajustar la porción de masa', `El modelo dice que ${pct(1 - inN)} de las arepas queda fuera de norma por peso. Calibrar la porción lo reduce.`], [pct(acc), 'Aceptar lotes por promedio', `Con lotes de 36, el ${pct(acc)} se aceptaría. El promedio es mucho más estable que una arepa sola.`]].map(([b, h, t]) => `<div class="panel"><b style="font:800 34px var(--f-display);color:var(--hot)">${b}</b><h3 style="font-size:18px">${h}</h3><p class="sub">${t}</p></div>`).join('');
+  $('#kLink').innerHTML = ['La <b>binomial</b> cuenta arepas defectuosas en un grupo pequeño; su p sale de la columna Estado.', 'Cuando el grupo es grande (np ≥ 5), esa binomial se <b>aproxima con la normal</b> usando ±0,5.', 'La <b>normal</b> describe el peso de una arepa; μ y σ salen de la columna Peso.', 'La <b>muestral</b> describe el promedio de un lote: misma media μ, pero desviación σ/√n, mucho menor.'].map(t => `<li>${t}</li>`).join('');
+}
+
+/* ================= Preguntas ================= */
+function initQuiz() {
+  quiz($('#qBin'), [
+    { q: 'En el experimento binomial de la arepería, ¿qué es un “éxito”?', opts: ['Que la arepa pese 120 g', 'Que la arepa salga defectuosa', 'Que el lote se acepte'], ok: 1, why: 'El éxito es lo que contamos, aunque sea algo malo para la arepería.' },
+    { q: '¿Por qué X (número de defectuosas) es discreta?', opts: ['Porque se cuenta: 0, 1, 2, …', 'Porque se mide en gramos', 'Porque puede valer 2,5'], ok: 0, why: 'Solo toma valores enteros entre 0 y n.' },
+    { q: 'Si p = 0,08 y revisas n = 10 arepas, ¿cuántas defectuosas esperas en promedio?', opts: ['0,08', '8', '0,8'], ok: 2, why: 'E(X) = np = 10 · 0,08 = 0,8.' },
+  ]);
+  quiz($('#qNor'), [
+    { q: '¿Qué experimento modela la normal en esta app?', opts: ['Contar arepas quemadas', 'Pesar una arepa elegida al azar', 'Promediar un lote'], ok: 1, why: 'El peso de una arepa es una medida continua.' },
+    { q: '¿Se usa ±0,5 para calcular P(peso < 110 g)?', opts: ['Sí, siempre', 'No, el peso es continuo', 'Solo si n > 30'], ok: 1, why: 'El ±0,5 solo va cuando una binomial (conteo) se aproxima con la normal.' },
+    { q: 'Una arepa con Z = −1,50 pesa…', opts: ['1,5 g menos que el promedio', '1,5 desviaciones por debajo del promedio', '150 g'], ok: 1, why: 'Z mide distancias en desviaciones estándar.' },
+  ]);
+  quiz($('#qMue'), [
+    { q: '¿Qué cambia entre la normal y la muestral?', opts: ['La normal mira una arepa; la muestral, el promedio de un lote', 'Nada', 'La muestral usa ±0,5'], ok: 0, why: 'La variable pasa de X (una arepa) a x̄ (promedio de n).' },
+    { q: 'Sin factor de corrección, si el lote pasa de 9 a 36 arepas, σx̄…', opts: ['se duplica', 'se reduce a la mitad', 'no cambia'], ok: 1, why: 'σ/√36 = σ/6 y σ/√9 = σ/3: queda la mitad.' },
+    { q: 'Con N = 200 arepas y un lote de 36, ¿se aplica el factor de corrección?', opts: ['Sí, porque 36/200 = 18 % > 5 %', 'No, porque n > 30', 'No, nunca'], ok: 0, why: 'Regla de clase: se aplica cuando la muestra supera el 5 % de la población.' },
+  ]);
+}
+
+/* ================= Navegación ================= */
+const VIEWS = ['inicio', 'datos', 'binomial', 'normal', 'muestral', 'tabla-z', 'resumen'];
+const currentView = () => { const h = location.hash.slice(1); return VIEWS.includes(h) ? h : 'inicio'; };
+function renderView(v, force) {
+  if (!force && RENDERED[v] === VER && v !== 'tabla-z') return;
+  RENDERED[v] = VER;
+  if (v === 'binomial') renderBin(); else if (v === 'normal') renderNor(); else if (v === 'muestral') renderMue(); else if (v === 'resumen') renderRes(); else if (v === 'tabla-z') renderZ(true); else if (v === 'datos') renderDatosSide();
+}
+function show() {
+  const v = currentView();
+  VIEWS.forEach(id => { $('#v-' + id).hidden = id !== v; });
+  $$('.tabs a').forEach(a => { if (a.dataset.view === v) { a.setAttribute('aria-current', 'page'); a.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } else a.removeAttribute('aria-current'); });
+  renderView(v);
+}
+window.addEventListener('hashchange', () => { stopPlay(); show(); window.scrollTo({ top: 0 }); });
+document.addEventListener('click', e => { const b = e.target.closest('.zgo'); if (!b) return; zs.z = +b.dataset.z; zs.mode = 'izq'; zs.negZero = false; if (location.hash === '#tabla-z') renderZ(true); else location.hash = 'tabla-z'; });
+(function theme() { const root = document.documentElement; try { const t = localStorage.getItem('arepas-tema'); if (t) root.dataset.theme = t; } catch (e) { } $('#themeBtn').addEventListener('click', () => { const dark = root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; root.dataset.theme = dark ? 'light' : 'dark'; try { localStorage.setItem('arepas-tema', root.dataset.theme); } catch (e) { } }); })();
+
+renderKpis(); initDatos(); initBin(); initNor(); initAprox(); initMue(); initZ(); initQuiz();
+show();
+</script>
